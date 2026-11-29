@@ -1,3 +1,4 @@
+import { profileRatingCount } from './profileRatings.js';
 import { supabase, isConfigured } from './supabaseClient.js';
 
 const CHAT_BUILD = '20261117-10';
@@ -252,7 +253,7 @@ function canReprogramEvent(eventType) {
 function renderScheduleCard(event) {
   const details = event.details || {};
   const isReturn = event.event_type === 'LOAN_RETURN_MEETING';
-  const title = isReturn ? 'Devolución programada' : 'Encuentro programado';
+  const title = isReturn ? 'Devolución programada' : 'Entrega programada';
   const isSale = request?.kind === 'SALE';
   const paymentText = isSale && details.payment_method ? `<br>Método de pago: ${safe(paymentLabel(details.payment_method))}` : '';
   const isSuperseded = Boolean(event.superseded_at);
@@ -261,7 +262,7 @@ function renderScheduleCard(event) {
   const footerLeft = isSuperseded
     ? '<span class="process-card-superseded-label">Programación sustituida</span>'
     : allowReprogram
-      ? `<button type="button" class="process-card-link" data-open-schedule="${event.event_type}">Reprogramar encuentro</button>`
+      ? `<button type="button" class="process-card-link" data-open-schedule="${event.event_type}">Reprogramar ${isReturn ? 'devolución' : 'entrega'}</button>`
       : '<span></span>';
 
   return `<article class="process-card ${isSuperseded ? 'superseded' : ''}">
@@ -392,8 +393,13 @@ function updateHeaderAndControls() {
     const buttons = [];
     // (Re)Programar proceso visible para ambos hasta que el vendedor confirme entrega
     if (['PENDING', 'SCHEDULED'].includes(transaction.status) && !transaction.delivered_at) {
-      const label = transaction.meeting_at ? 'Reprogramar proceso' : 'Programar proceso';
+      const label = transaction.meeting_at ? 'Reprogramar entrega' : 'Acordar entrega';
       buttons.push(`<button type="button" class="button" data-open-schedule="TRANSACTION_MEETING">${label}</button>`);
+    }
+
+    if (transaction.delivered_at && !transaction.received_at) {
+      banner.hidden = false;
+      banner.innerHTML = '<strong>Entrega confirmada</strong><p>' + (isSeller ? (request.kind === 'EXCHANGE' ? 'Esperando a que quien solicitó el intercambio confirme la recepción.' : 'Esperando a que la persona compradora confirme la recepción.') : 'Te toca confirmar que recibiste el artículo.') + '</p>';
     }
 
     // Confirmar proceso según estado y rol
@@ -455,14 +461,22 @@ function updateHeaderAndControls() {
 
     // Fase 1: Entrega del préstamo
     if (['SELECTED', 'SCHEDULED'].includes(status) && !loan.lender_delivered_at) {
-      const label = loan.meeting_at ? 'Reprogramar proceso' : 'Programar proceso';
+      const label = loan.meeting_at ? 'Reprogramar entrega' : 'Acordar entrega';
       buttons.push(`<button type="button" class="button" data-open-schedule="LOAN_DELIVERY_MEETING">${label}</button>`);
     }
 
     // Fase 2: Devolución del préstamo (vuelve a aparecer tras confirmar la recepción inicial)
     if (['ACTIVE', 'RETURN_PENDING'].includes(status) && loan.requester_received_at && !loan.requester_returned_at) {
-      const label = loan.return_meeting_at ? 'Reprogramar proceso' : 'Programar proceso';
+      const label = loan.return_meeting_at ? 'Reprogramar devolución' : 'Acordar devolución';
       buttons.push(`<button type="button" class="button" data-open-schedule="LOAN_RETURN_MEETING">${label}</button>`);
+    }
+
+    if (loan.requester_returned_at && !loan.lender_received_at) {
+      banner.hidden = false;
+      banner.innerHTML = '<strong>Devolución confirmada</strong><p>' + (isLender ? 'Te toca confirmar que recuperaste el artículo.' : 'Esperando la confirmación de quien prestó el artículo.') + '</p>';
+    } else if (loan.lender_delivered_at && !loan.requester_received_at) {
+      banner.hidden = false;
+      banner.innerHTML = '<strong>Entrega confirmada</strong><p>' + (isRequester ? 'Te toca confirmar que recibiste el artículo.' : 'Esperando la confirmación de quien solicitó el préstamo.') + '</p>';
     }
 
     // Botón de Confirmar proceso según etapa y rol
@@ -490,7 +504,7 @@ async function openScheduleModal(eventType) {
 
   $('#chat-modal-root').innerHTML = `<div class="chat-modal-backdrop" id="schedule-backdrop">
     <section class="chat-modal-card" role="dialog" aria-modal="true" aria-labelledby="schedule-modal-title">
-      <h2 id="schedule-modal-title">Programar o reprogramar proceso</h2>
+      <h2 id="schedule-modal-title">Acordar ${eventType === 'LOAN_RETURN_MEETING' ? 'devolución' : 'entrega'}</h2>
       <form id="schedule-modal-form" data-event-type="${eventType}" class="auth-form">
         <div class="chat-modal-field">
           <label for="modal-meeting-point">Punto de encuentro</label>
@@ -640,10 +654,11 @@ function startFallbackRefresh() {
 
 async function openOtherUserProfile() {
   if (!otherUser?.id) return;
-  const [{ data: profiles, error }, { data: publications }, { data: summary }] = await Promise.all([
+  const [{ data: profiles, error }, { data: publications }, { data: summary }, ratingCount] = await Promise.all([
     supabase.rpc('get_public_profile', { p_profile_id: otherUser.id }),
     supabase.from('publications').select('id,title,description,condition,price,stock,operation_type,status,created_at,publication_images(public_url,position)').eq('owner_id', otherUser.id).eq('status', 'AVAILABLE').order('created_at', { ascending: false }),
-    supabase.from('public_profile_summaries').select('career_id').eq('id', otherUser.id).maybeSingle()
+    supabase.from('public_profile_summaries').select('career_id').eq('id', otherUser.id).maybeSingle(),
+    profileRatingCount(otherUser.id)
   ]);
   const profile = profiles?.[0];
   if (error || !profile) return toast('Este perfil no está disponible.', 'error');
@@ -660,7 +675,7 @@ async function openOtherUserProfile() {
       ${avatar(profile)}
       <h2 id="chat-profile-title">${safe(profile.name || 'Usuario')}</h2>
       <p class="muted">${safe(profile.email || '')}</p>
-      <p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5</p>
+      <p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5${ratingCount}</p>
       <div class="chat-profile-actions"><button type="button" class="button" data-chat-profile-action="chat">Chatear</button><button type="button" class="button secondary" data-chat-profile-action="block">Bloquear</button><button type="button" class="button secondary" data-chat-profile-action="report">Reportar</button></div>
       <h3>Publicaciones</h3>
       <div class="chat-publications">${cards}</div>

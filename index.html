@@ -7,10 +7,10 @@
     <meta name="description" content="Marketplace universitario para estudiantes del ITESA." />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="assets/icons/itestore-icon.png" />
-    <link rel="stylesheet" href="css/variables.css?v=20261117-10" />
-    <link rel="stylesheet" href="css/base.css?v=20261117-10" />
-    <link rel="stylesheet" href="css/components.css?v=20261117-10" />
-    <link rel="stylesheet" href="css/responsive.css?v=20261117-10" />
+    <link rel="stylesheet" href="css/variables.css?v=20261129-1" />
+    <link rel="stylesheet" href="css/base.css?v=20261129-1" />
+    <link rel="stylesheet" href="css/components.css?v=20261129-1" />
+    <link rel="stylesheet" href="css/responsive.css?v=20261129-1" />
     <title>ITEStore | ITESA</title>
   </head>
   <body>
@@ -22,7 +22,7 @@
 
     <main id="main-content" class="page-shell" tabindex="-1">
       <section class="view active" data-view="home" aria-labelledby="home-title">
-        <div class="section-heading"><div><p class="eyebrow">COMUNIDAD ITESA</p><h1 id="home-title">Encuentra lo que necesitas</h1></div><div class="heading-actions"><a class="filter-trigger" href="#loans">Préstamos</a></div></div>
+        <div class="section-heading"><div><p class="eyebrow">COMUNIDAD ITESA</p><h1 id="home-title">Encuentra lo que necesitas</h1></div><div class="heading-actions"><a class="filter-trigger loans-entry" href="#loans">Préstamos</a></div></div>
         <div id="feed" class="card-grid" aria-live="polite"></div>
       </section>
 
@@ -38,7 +38,7 @@
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
           </button>
         </form>
-        <form id="search-filters" class="filter-panel search-filters" hidden><label>Carrera<select name="career"><option value="">Todas las carreras</option></select></label><label>Operación<select name="operation"><option value="">Cualquier operación</option><option value="SALE">Venta</option><option value="EXCHANGE">Intercambio</option></select></label><div class="price-pair"><label>Precio mínimo<input name="minPrice" type="number" min="0" inputmode="decimal" /></label><label>Precio máximo<input name="maxPrice" type="number" min="0" inputmode="decimal" /></label></div></form>
+        <form id="search-filters" class="filter-panel search-filters" hidden><label>Carrera<select name="career"><option value="">Todas las carreras</option></select></label><label>Operación<select name="operation"><option value="">Cualquier operación</option><option value="SALE">Venta</option><option value="EXCHANGE">Intercambio</option></select></label><label>Ordenar por<select name="priceOrder"><option value="">Más recientes</option><option value="asc">Menor a mayor precio</option><option value="desc">Mayor a menor precio</option></select></label><div class="price-pair"><label>Precio mínimo<input name="minPrice" type="number" min="0" inputmode="decimal" /></label><label>Precio máximo<input name="maxPrice" type="number" min="0" inputmode="decimal" /></label></div></form>
         <div id="search-results" class="card-grid"></div>
       </section>
 
@@ -197,8 +197,10 @@
                 <label for="loan-deadline">Límite para propuestas</label>
               </div>
               <div class="floating-field">
-                <input id="loan-duration" name="use_duration" required placeholder=" " />
-                <label for="loan-duration">Tiempo de uso</label>
+                <input id="loan-duration" name="use_duration" type="number" min="1" step="1" required placeholder=" " />
+                <label for="loan-duration">Tiempo de uso desde el límite</label>
+              </div>
+              <div class="floating-field has-value"><select name="duration_unit" id="loan-unit"><option value="1440">Días</option><option value="60">Horas</option><option value="1">Minutos</option></select><label for="loan-unit">Unidad de tiempo</label>
               </div>
               <div class="floating-field has-value">
                 <input id="loan-return" name="estimated_return" type="datetime-local" required placeholder=" " />
@@ -210,6 +212,6 @@
         </section>
       </div>
     </template>
-    <script>if(location.protocol==='file:'){document.body.innerHTML='<main class="page-shell"><article class="empty-state"><span class="empty-icon">⚠</span>ITEStore debe abrirse desde un servidor local. Usa <strong>http://localhost:8000</strong>, no el archivo HTML directamente.</article></main>';}else{const script=document.createElement('script');script.type='module';script.src='js/app.js?v=20261117-10';document.body.append(script);}</script>
+    <script>if(location.protocol==='file:'){document.body.innerHTML='<main class="page-shell"><article class="empty-state"><span class="empty-icon">⚠</span>ITEStore debe abrirse desde un servidor local. Usa <strong>http://localhost:8000</strong>, no el archivo HTML directamente.</article></main>';}else{const script=document.createElement('script');script.type='module';script.src='js/app.js?v=20261129-1';document.body.append(script);}</script>
   </body>
 </html>

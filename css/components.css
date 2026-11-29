@@ -1474,3 +1474,6 @@ small {
   background: transparent;
   box-shadow: none;
 }
+
+.filter-trigger.loans-entry { background: var(--orange); border-color: var(--orange); color: var(--ink); }
+.chat-product-title { margin: 0; color: var(--ink-soft); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

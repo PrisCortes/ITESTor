@@ -1,3 +1,4 @@
+import { profileRatingCount } from './profileRatings.js';
 import { supabase, isConfigured, VAPID_PUBLIC_KEY } from './supabaseClient.js';
 
 const state = { session: null, profile: null, careers: [], publications: [], detailPublication: null, editingPublication: null, imagesToDelete: new Set(), activeLoanRequest: null, chatsChannel: null, chatsRefreshTimer: null, chatsFallbackTimer: null, chatsLoading: false, chatsRefreshQueued: false, publicationsChannel: null, publicationsRefreshTimer: null, favoriteIds: new Set(), isAdmin: false, searchTimer: null, profileEditing: false, profileTab: 'publications', pendingAvatarFile: null, pendingAvatarPreview: null, avatarCrop: { zoom: 1, x: 50, y: 50 } };
@@ -47,19 +48,17 @@ function syncFloatingFields(root = document) {
 
 function updatePublishFileUI(input) {
   const titleEl = $('#pub-images-title');
-  const subEl = $('#pub-images-sub');
   const previewEl = $('#pub-images-preview');
-  if (!titleEl || !subEl || !previewEl) return;
+  if (!titleEl || !previewEl) return;
+  previewEl.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src));
   const files = [...(input?.files || [])];
   if (!files.length) {
     titleEl.textContent = 'Seleccionar imágenes';
-    subEl.textContent = 'Toca aquí para elegir desde tu galería o archivos';
     previewEl.hidden = true;
     previewEl.innerHTML = '';
     return;
   }
   titleEl.textContent = files.length === 1 ? '1 imagen seleccionada' : `${files.length} imágenes seleccionadas`;
-  subEl.textContent = files.map(f => f.name).join(', ');
   previewEl.hidden = false;
   previewEl.innerHTML = files.slice(0, 4).map(file => `<img src="${URL.createObjectURL(file)}" alt="${escapeHtml(file.name)}" />`).join('');
 }
@@ -150,9 +149,9 @@ function openModal(templateId) { $('#modal-root').innerHTML = ''; const node = $
 function closeModal() { $('#modal-root').innerHTML = ''; }
 function openAuth() { openModal('auth-template'); $('#login-form').hidden = false; $('#register-form').hidden = true; }
 async function signIn(form) { if (!requireConfig()) return; const formData = new FormData(form); if (!validInstitutionalEmail(formData.get('email'))) return toast('Usa únicamente un correo @itesa.edu.mx.', 'error'); const { error } = await supabase.auth.signInWithPassword({ email: formData.get('email').trim(), password: formData.get('password') }); if (error) return toast(error.message, 'error'); toast('Sesión iniciada.', 'success'); closeModal(); await refreshSession(); }
-async function register(form) { if (!requireConfig()) return; const data = new FormData(form); if (!validInstitutionalEmail(data.get('email'))) return toast('El correo debe terminar exactamente en @itesa.edu.mx.', 'error'); if (data.get('password') !== data.get('passwordConfirm')) return toast('Las contraseñas no coinciden.', 'error'); const { error } = await supabase.auth.signUp({ email:data.get('email').trim(), password:data.get('password'), options:{ data:{ name:data.get('name').trim(), career_id:data.get('career_id') }, emailRedirectTo: `${location.origin}${location.pathname}` } }); if (error) return toast(error.message, 'error'); toast('Revisa tu correo institucional para confirmar tu cuenta.', 'success'); }
+async function register(form) { if (!requireConfig()) return; const data = new FormData(form); if (!validInstitutionalEmail(data.get('email'))) return toast('El correo debe terminar exactamente en @itesa.edu.mx.', 'error'); if (data.get('password') !== data.get('passwordConfirm')) return toast('Las contraseñas no coinciden.', 'error'); const { error } = await supabase.auth.signUp({ email:data.get('email').trim(), password:data.get('password'), options:{ data:{ name:data.get('name').trim(), career_id:data.get('career_id') }, ...(location.protocol === 'https:' ? { emailRedirectTo: new URL('/', location.origin).href } : {}) } }); if (error) return toast(error.message, 'error'); toast('Revisa tu correo institucional para confirmar tu cuenta.', 'success'); }
 async function recoverPassword() { const email = prompt('Escribe tu correo institucional para recuperar tu contraseña:'); if (!email) return; if (!validInstitutionalEmail(email)) return toast('Usa un correo @itesa.edu.mx.', 'error'); const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` }); toast(error ? error.message : 'Te enviamos un enlace de recuperación.', error ? 'error' : 'success'); }
-async function refreshSession() { if (!isConfigured) return renderProfile(); const { data:{session} } = await supabase.auth.getSession(); state.session = session; state.profile = null; state.isAdmin = false; if (session) { const [{ data:profile }, { data:role }] = await Promise.all([supabase.from('profiles').select('id,name,email,career_id,rating_average,avatar_path,avatar_url,careers(code,name)').eq('id',session.user.id).maybeSingle(), supabase.from('user_roles').select('role').eq('user_id',session.user.id).maybeSingle()]); state.profile = profile; state.isAdmin = role?.role === 'ADMIN'; await loadFavorites(); } const sessionButton = $('#session-button'); const signedIn = Boolean(state.session); sessionButton.innerHTML = signedIn ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4"/><path d="M7 12h11"/></svg>' : '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/><path d="M10 8l-4 4 4 4"/><path d="M17 12H6"/></svg>'; sessionButton.setAttribute('aria-label', signedIn ? 'Cerrar sesión' : 'Abrir inicio de sesión'); const navAvatar = $('#nav-profile-icon'); if (navAvatar) navAvatar.innerHTML = state.profile?.avatar_url ? `<img src="${escapeHtml(state.profile.avatar_url)}" alt="" />` : '<svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 22c.8-4.1 3.4-6 8-6s7.2 1.9 8 6"/></svg>'; syncChatsRealtime(location.hash === '#chats'); syncPublicationsRealtime(); renderProfile(); }
+async function refreshSession() { if (!isConfigured) return renderProfile(); const { data:{session} } = await supabase.auth.getSession(); state.session = session; state.profile = null; state.isAdmin = false; if (session) { const [{ data:profile }, { data:role }, ratingCount] = await Promise.all([supabase.from('profiles').select('id,name,email,career_id,rating_average,avatar_path,avatar_url,careers(code,name)').eq('id',session.user.id).maybeSingle(), supabase.from('user_roles').select('role').eq('user_id',session.user.id).maybeSingle(), profileRatingCount(session.user.id)]); state.profile = profile && { ...profile, ratingCount }; state.isAdmin = role?.role === 'ADMIN'; await loadFavorites(); } const sessionButton = $('#session-button'); const signedIn = Boolean(state.session); sessionButton.innerHTML = signedIn ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4"/><path d="M7 12h11"/></svg>' : '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/><path d="M10 8l-4 4 4 4"/><path d="M17 12H6"/></svg>'; sessionButton.setAttribute('aria-label', signedIn ? 'Cerrar sesión' : 'Abrir inicio de sesión'); const navAvatar = $('#nav-profile-icon'); if (navAvatar) navAvatar.innerHTML = state.profile?.avatar_url ? `<img src="${escapeHtml(state.profile.avatar_url)}" alt="" />` : '<svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 22c.8-4.1 3.4-6 8-6s7.2 1.9 8 6"/></svg>'; syncChatsRealtime(location.hash === '#chats'); syncPublicationsRealtime(); renderProfile(); }
 
 function syncProfileTabsHints() {
   const scroller = $('#profile-tabs-scroller');
@@ -197,7 +196,7 @@ function renderProfile() {
         <div class="profile-info">
           <input id="profile-name" class="profile-name-input" name="name" maxlength="120" required aria-label="Nombre de usuario" value="${escapeHtml(displayName)}" />
           <p class="profile-email-text">${escapeHtml(profile.email || state.session.user.email)}</p>
-          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span></p>
+          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span><small>${profile.ratingCount || ''}</small></p>
         </div>
         <div class="profile-card-actions">
           <button class="button" type="submit">Guardar</button>
@@ -209,7 +208,7 @@ function renderProfile() {
         <div class="profile-info">
           <h2 class="profile-display-name">${escapeHtml(displayName)}</h2>
           <p class="profile-email-text">${escapeHtml(profile.email || state.session.user.email)}</p>
-          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span></p>
+          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span><small>${profile.ratingCount || ''}</small></p>
         </div>
         <div class="profile-card-actions">
           <button class="button" type="button" data-action="edit-profile">Editar</button>
@@ -335,7 +334,7 @@ async function repostPublication(publicationId) {
   state.editingPublication = null; state.imagesToDelete = new Set();
   location.hash = '#publish';
   const form = $('#publish-form');
-  form.title.value = product.title; form.description.value = product.description; form.condition.value = product.condition; form.price.value = product.price; form.operation_type.value = product.operation_type; form.stock.value = 1;
+  form.title.value = product.title; form.description.value = product.description; form.condition.value = product.condition; form.price.value = product.price; form.operation_type.value = product.operation_type; syncPublicationPrice(form); form.stock.value = 1;
   $('#publish-title').textContent = 'Volver a publicar'; $('#publish-submit').textContent = 'Publicar artículo'; $('#cancel-edit').hidden = false; renderCurrentImages(); await copyRepostImages(product, form.images); updatePublishFileUI(form.images); syncFloatingFields(form);
   toast('Revisa los datos. La nueva publicación tendrá stock de 1.', '');
 }
@@ -381,7 +380,7 @@ function openReportDialog(type, id) {
   syncFloatingFields($('#modal-root'));
 }
 async function submitReport(form) { const reason = new FormData(form).get('reason').trim(); if (reason.length < 2) return toast('Indica un motivo válido.', 'error'); const type = form.dataset.reportType; const payload = type === 'publication' ? { publication_id:form.dataset.reportId, reporter_id:state.session.user.id, reason } : { reported_user_id:form.dataset.reportId, reporter_id:state.session.user.id, reason }; const { error } = await supabase.from(type === 'publication' ? 'publication_reports' : 'user_reports').insert(payload); if (error) return toast(error.code === '23505' ? 'Ya enviaste un reporte para este elemento.' : error.message, 'error'); toast('Reporte enviado para revisión.', 'success'); closeModal(); }
-async function openPublicProfile(userId) { if (!requireConfig() || userId === state.session?.user.id) return location.hash = '#profile'; if (!requireAuth()) return; const { data:profiles, error } = await supabase.rpc('get_public_profile', { p_profile_id:userId }); const profile = profiles?.[0]; if (error || !profile) return toast('Este perfil no está disponible.', 'error'); const { data:publications } = await supabase.from('publications').select('id,owner_id,title,description,condition,price,stock,operation_type,status,created_at,careers(code),publication_images(public_url,position)').eq('owner_id',userId).eq('status','AVAILABLE').order('created_at',{ascending:false}); const stars = '★'.repeat(Math.round(Number(profile.rating_average || 0))) + '☆'.repeat(5 - Math.round(Number(profile.rating_average || 0))); $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal public-profile" role="dialog" aria-modal="true" aria-labelledby="public-profile-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button>${avatarMarkup(profile)}<h2 id="public-profile-title">${escapeHtml(profile.name)}</h2><p class="muted">${escapeHtml(profile.email)}</p><p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5</p><div class="profile-actions"><button class="button" data-action="chat-with-user" data-user-id="${profile.id}">Chatear</button><button class="button secondary" data-action="block-user" data-user-id="${profile.id}">Bloquear</button><button class="button secondary" data-action="report-user" data-user-id="${profile.id}">Reportar</button>${state.isAdmin ? `<button class="button secondary" data-action="suspend-user" data-user-id="${profile.id}">Suspender</button>` : ''}</div><h3>Publicaciones</h3><div class="card-grid">${renderCards(await enrichPublications(publications || []))}</div></section></div>`; }
+async function openPublicProfile(userId) { if (!requireConfig() || userId === state.session?.user.id) return location.hash = '#profile'; if (!requireAuth()) return; const [{ data:profiles, error }, ratingCount] = await Promise.all([supabase.rpc('get_public_profile', { p_profile_id:userId }), profileRatingCount(userId)]); const profile = profiles?.[0]; if (error || !profile) return toast('Este perfil no está disponible.', 'error'); const { data:publications } = await supabase.from('publications').select('id,owner_id,title,description,condition,price,stock,operation_type,status,created_at,careers(code),publication_images(public_url,position)').eq('owner_id',userId).eq('status','AVAILABLE').order('created_at',{ascending:false}); const stars = '★'.repeat(Math.round(Number(profile.rating_average || 0))) + '☆'.repeat(5 - Math.round(Number(profile.rating_average || 0))); $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal public-profile" role="dialog" aria-modal="true" aria-labelledby="public-profile-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button>${avatarMarkup(profile)}<h2 id="public-profile-title">${escapeHtml(profile.name)}</h2><p class="muted">${escapeHtml(profile.email)}</p><p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5${ratingCount}</p><div class="profile-actions"><button class="button" data-action="chat-with-user" data-user-id="${profile.id}">Chatear</button><button class="button secondary" data-action="block-user" data-user-id="${profile.id}">Bloquear</button><button class="button secondary" data-action="report-user" data-user-id="${profile.id}">Reportar</button>${state.isAdmin ? `<button class="button secondary" data-action="suspend-user" data-user-id="${profile.id}">Suspender</button>` : ''}</div><h3>Publicaciones</h3><div class="card-grid">${renderCards(await enrichPublications(publications || []))}</div></section></div>`; }
 async function chatWithUser(userId) { if (!requireAuth()) return; const me = state.session.user.id; const button = document.activeElement?.matches?.('[data-action="chat-with-user"]') ? document.activeElement : null; if (button) { button.disabled = true; button.textContent = 'Abriendo…'; } const pair = `and(participant_a.eq.${me},participant_b.eq.${userId}),and(participant_a.eq.${userId},participant_b.eq.${me})`; const { data, error } = await supabase.from('chats').select('id').or(pair).order('updated_at', { ascending:false }).limit(1); if (error) { if (button) { button.disabled = false; button.textContent = 'Chatear'; } return toast(error.message, 'error'); } let chat = data?.[0]; if (!chat) { const { data:created, error:creationError } = await supabase.from('chats').insert({ participant_a:me, participant_b:userId }).select('id').single(); if (creationError) { if (button) { button.disabled = false; button.textContent = 'Chatear'; } return toast(creationError.message, 'error'); } chat = created; } closeModal(); location.href = chatUrl(chat.id); }
 async function blockUser(userId) { if (!requireAuth()) return; const reason = prompt('Indica brevemente el motivo del bloqueo:'); if (reason === null) return; if (reason.trim().length < 2) return toast('Indica un motivo de al menos dos caracteres.', 'error'); const { error } = await supabase.from('user_blocks').insert({ blocker_id:state.session.user.id, blocked_id:userId, reason:reason.trim() }); if (error) return toast(error.code === '23505' ? 'Este usuario ya está bloqueado.' : error.message, 'error'); toast('Usuario bloqueado. Sus publicaciones e interacciones nuevas ya no serán visibles.', 'success'); closeModal(); loadPublications(); }
 async function renderAdmin() { const root = $('#admin-content'); if (!state.session || !state.isAdmin) { root.innerHTML = empty('No tienes acceso al módulo administrativo.', '⚠'); return; } root.innerHTML = empty('Cargando panel administrativo…', '◌'); const [{ data:stats }, { data:publicationReports }, { data:userReports }] = await Promise.all([supabase.rpc('admin_statistics'), supabase.from('publication_reports').select('id,reason,status,created_at,publication_id,reporter_id').order('created_at',{ascending:false}), supabase.from('user_reports').select('id,reason,status,created_at,reported_user_id,reporter_id').order('created_at',{ascending:false})]); const ids = [...new Set([...(publicationReports || []).flatMap(item => [item.reporter_id]), ...(userReports || []).flatMap(item => [item.reporter_id,item.reported_user_id])])]; const { data:people } = ids.length ? await supabase.from('public_profile_summaries').select('id,name').in('id',ids) : { data:[] }; const peopleById = new Map((people || []).map(person => [person.id,person.name])); const rows = (items,type) => (items || []).map(item => `<article class="list-card"><div><h3>${type === 'PUBLICATION' ? 'Reporte de publicación' : `Reporte de ${escapeHtml(peopleById.get(item.reported_user_id) || 'usuario')}`}</h3><p>${escapeHtml(item.reason)}</p><small>Reportó: ${escapeHtml(peopleById.get(item.reporter_id) || 'Usuario')} · ${new Date(item.created_at).toLocaleString('es-MX')} · ${escapeHtml(item.status)}</small></div>${item.status === 'OPEN' ? `<button class="button compact" data-action="resolve-report" data-report-type="${type}" data-report-id="${item.id}">Resolver</button>` : ''}</article>`).join('') || '<p>No hay reportes.</p>'; const months = (stats?.sales_completed_by_month || []).map(item => `<li>${escapeHtml(item.month)}: ${item.count}</li>`).join('') || '<li>Sin ventas finalizadas.</li>'; root.innerHTML = `<section class="stats-grid"><article><strong>${stats?.total_users || 0}</strong><span>usuarios</span></article><article><strong>${stats?.loans_completed || 0}</strong><span>préstamos finalizados</span></article><article><strong>${stats?.loans_overdue || 0}</strong><span>préstamos sin devolución</span></article><article><strong>${stats?.total_publications || 0}</strong><span>publicaciones</span></article><article><strong>${stats?.expired_requests_without_offer || 0}</strong><span>solicitudes vencidas</span></article></section><section class="admin-months"><h2>Ventas finalizadas por mes</h2><ul>${months}</ul></section><h2>Reportes de publicaciones</h2>${rows(publicationReports,'PUBLICATION')}<h2>Reportes de usuarios</h2>${rows(userReports,'USER')}`; }
@@ -546,7 +545,15 @@ async function loadChats() {
 
     const visible = (chats || []).filter(chat => !hiddenIds.has(chat.id));
     const otherIds = [...new Set(visible.map(chat => chat.participant_a === userId ? chat.participant_b : chat.participant_a))];
-    const { data: people } = otherIds.length ? await supabase.from('public_profile_summaries').select('id,name,avatar_url').in('id', otherIds) : { data: [] };
+    const missingTitles = visible.filter(chat => {
+      const request = asOne(chat.transaction_requests);
+      return request && !asOne(request.publications)?.title;
+    }).map(chat => chat.id);
+    const [{ data: people }, { data: titles }] = await Promise.all([
+      otherIds.length ? supabase.from('public_profile_summaries').select('id,name,avatar_url').in('id', otherIds) : { data: [] },
+      missingTitles.length ? supabase.rpc('completed_chat_product_titles', { p_chat_ids: missingTitles }) : { data: [] }
+    ]);
+    const completedTitles = new Map((titles || []).map(row => [row.chat_id, row.title]));
     const personById = new Map((people || []).map(person => [person.id, person]));
 
     const ratedTxIds = new Set((ratings || []).map(row => row.transaction_id).filter(Boolean));
@@ -559,6 +566,7 @@ async function loadChats() {
     root.innerHTML = sorted.length ? sorted.map(chat => {
       const other = personById.get(chat.participant_a === userId ? chat.participant_b : chat.participant_a);
       const userName = other?.name || 'Nombre del usuario';
+      const productTitle = asOne(asOne(chat.transaction_requests)?.publications)?.title || asOne(chat.loan_requests)?.title || completedTitles.get(chat.id);
       const message = chat.lastMessage;
       const finished = chatIsFinished(chat, ratedTxIds, ratedLoanIds);
       const receipt = asOne(message?.message_receipts);
@@ -578,6 +586,7 @@ async function loadChats() {
             <h3 class="chat-row-name">${escapeHtml(userName)}</h3>
             ${topRight}
           </div>
+          ${productTitle ? `<p class="chat-product-title">${escapeHtml(productTitle)}</p>` : ''}
           <p class="chat-row-preview">${escapeHtml(previewText)}</p>
           <div class="chat-row-bottom">
             ${statusIcon}
@@ -600,7 +609,39 @@ const loanStatusLabel = status => ({OPEN:'Vigente',EXPIRED:'Vencida',SELECTED:'P
 const loanSelect = 'id,requester_id,career_id,title,description,quantity,deadline,use_duration,estimated_return,status,created_at,careers(code,name),loan_offers(id,lender_id,note,status,created_at),loans(id,lender_id,status,meeting_point_id,meeting_at,return_meeting_point_id,return_meeting_at,expected_return_at,lender_delivered_at,requester_received_at,requester_returned_at,lender_received_at,closed_at,delivery_point:meeting_points!loans_meeting_point_id_fkey(name),return_point:meeting_points!loans_return_meeting_point_id_fkey(name))';
 async function expireLoans() { if (isConfigured) await supabase.rpc('expire_loan_requests'); }
 async function profileSummary(id) { const { data } = await supabase.from('public_profile_summaries').select('id,name,career_id,rating_average,avatar_url').eq('id',id).maybeSingle(); return data; }
-async function createLoan(form) { if (!requireAuth()) return; const fields = new FormData(form); const deadline = new Date(fields.get('deadline')); const estimatedReturn = new Date(fields.get('estimated_return')); if (!fields.get('title').trim() || !fields.get('description').trim() || Number(fields.get('quantity')) < 1 || !fields.get('career_id')) return toast('Completa todos los campos obligatorios.', 'error'); if (deadline <= new Date() || estimatedReturn <= deadline) return toast('Usa fechas coherentes: límite futuro y devolución posterior.', 'error'); const { error } = await supabase.from('loan_requests').insert({ requester_id:state.session.user.id,title:fields.get('title').trim(),description:fields.get('description').trim(),quantity:Number(fields.get('quantity')),career_id:fields.get('career_id'),deadline:deadline.toISOString(),use_duration:fields.get('use_duration').trim(),estimated_return:estimatedReturn.toISOString(),status:'OPEN' }); if (error) return toast(error.message, 'error'); toast('Solicitud de préstamo publicada.', 'success'); closeModal(); loadLoans(); }
+function syncLoanTerm(field) {
+  const form = field.form;
+  const duration = form.use_duration;
+  const end = form.estimated_return;
+  const unit = form.duration_unit;
+  const start = form.deadline.valueAsNumber;
+  if (field === end) form.dataset.termSource = 'return';
+  else if (field !== form.deadline) form.dataset.termSource = 'duration';
+  if (!Number.isFinite(start)) {
+    if (form.dataset.termSource === 'return') duration.value = '';
+    else end.value = '';
+    end.setCustomValidity('');
+    syncFloatingFields(form);
+    return;
+  }
+  if (form.dataset.termSource === 'return') {
+    const minutes = (end.valueAsNumber - start) / 60000;
+    duration.value = '';
+    if (minutes > 0) {
+      unit.value = minutes % 1440 === 0 ? '1440' : minutes % 60 === 0 ? '60' : '1';
+      duration.value = minutes / Number(unit.value);
+    }
+    end.setCustomValidity(end.value && !(minutes > 0) ? 'La devolución debe ser posterior al límite.' : '');
+  } else {
+    end.setCustomValidity('');
+    const minutes = duration.valueAsNumber * Number(unit.value);
+    end.value = '';
+    if (duration.validity.valid && minutes > 0 && Number.isFinite(new Date(start + minutes * 60000).getTime())) end.valueAsNumber = start + minutes * 60000;
+  }
+  syncFloatingFields(form);
+}
+
+async function createLoan(form) { if (!requireAuth()) return; const fields = new FormData(form); const deadline = new Date(fields.get('deadline')); const estimatedReturn = new Date(fields.get('estimated_return')); if (!fields.get('title').trim() || !fields.get('description').trim() || Number(fields.get('quantity')) < 1 || !fields.get('career_id')) return toast('Completa todos los campos obligatorios.', 'error'); if (deadline <= new Date() || estimatedReturn <= deadline) return toast('Usa fechas coherentes: límite futuro y devolución posterior.', 'error'); const { error } = await supabase.from('loan_requests').insert({ requester_id:state.session.user.id,title:fields.get('title').trim(),description:fields.get('description').trim(),quantity:Number(fields.get('quantity')),career_id:fields.get('career_id'),deadline:deadline.toISOString(),use_duration:new Intl.NumberFormat('es-MX', { style:'unit', unit:{ '1440':'day', '60':'hour', '1':'minute' }[form.duration_unit.value], unitDisplay:'long' }).format(Number(fields.get('use_duration'))),estimated_return:estimatedReturn.toISOString(),status:'OPEN' }); if (error) return toast(error.message, 'error'); toast('Solicitud de préstamo publicada.', 'success'); closeModal(); loadLoans(); }
 async function logout() { if (!isConfigured) return; await supabase.auth.signOut(); state.profileEditing = false; state.pendingAvatarFile = null; state.pendingAvatarPreview = null; await refreshSession(); toast('Sesión cerrada.'); location.hash='#home'; }
 
 function bindEvents() {
@@ -637,6 +678,14 @@ function bindEvents() {
       if (panel && btn) {
         const willShow = panel.hidden;
         panel.hidden = !willShow;
+        const label = willShow ? 'Cerrar y limpiar filtros' : 'Filtrar resultados';
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+        if (!willShow) {
+          panel.reset();
+          clearTimeout(state.searchTimer);
+          loadSearch($('#search-input').value);
+        }
         btn.setAttribute('aria-expanded', String(willShow));
       }
     }
@@ -659,17 +708,21 @@ function triggerSearchUpdate() {
     loadSearch(query, filters);
   }, 240);
 }
+let searchVersion = 0;
 async function loadSearch(query, filters = {}) {
+  const version = ++searchVersion;
   if (!isConfigured) return toast('Configura Supabase para realizar búsquedas reales.', 'error');
   const target = $('#search-results');
   const term = String(query || '').trim().replace(/[(),%]/g, '');
-  const hasFilters = Boolean(filters.career || filters.operation || filters.minPrice || filters.maxPrice);
+  const hasFilters = Boolean(filters.career || filters.operation || filters.minPrice || filters.maxPrice || filters.priceOrder);
   if (!term && !hasFilters) {
-    target.innerHTML = empty('Escribe un producto, nombre o correo, o selecciona un filtro.', '⌕');
+    target.innerHTML = state.publications.length ? renderCards(state.publications) : empty('Escribe un producto, nombre o correo, o selecciona un filtro.', '⌕');
     return;
   }
   target.innerHTML = empty('Buscando…', '◌');
-  let products = supabase.from('publications').select('id,owner_id,title,description,condition,price,stock,operation_type,status,created_at,careers(code),publication_images(public_url,position)').eq('status','AVAILABLE').order('created_at',{ascending:false}).limit(30);
+  let products = supabase.from('publications').select('id,owner_id,title,description,condition,price,stock,operation_type,status,created_at,careers(code),publication_images(public_url,position)').eq('status','AVAILABLE');
+  if (['asc', 'desc'].includes(filters.priceOrder)) products = products.order('price', { ascending: filters.priceOrder === 'asc' });
+  products = products.order('created_at', { ascending:false }).order('id').limit(30);
   if (term) products = products.or(`title.ilike.%${term}%,description.ilike.%${term}%`);
   if (state.session && !state.isAdmin) products = products.neq('owner_id',state.session.user.id);
   if (filters.career) products = products.eq('career_id', filters.career);
@@ -678,9 +731,12 @@ async function loadSearch(query, filters = {}) {
   if (filters.maxPrice) products = products.lte('price', filters.maxPrice);
   const peopleTask = term && state.session ? supabase.rpc('search_public_profiles', { p_query:term }) : Promise.resolve({ data:[] });
   const [{ data, error }, { data:people, error:peopleError }] = await Promise.all([products, peopleTask]);
+  if (version !== searchVersion) return;
   if (error) return target.innerHTML = empty('No se pudo realizar la búsqueda.', '⚠');
   const userRows = !peopleError && people?.length ? `<section class="search-users"><h2>Usuarios</h2>${people.map(person => `<button class="user-result" data-action="open-public-profile" data-user-id="${person.id}">${avatarMarkup(person)}<span><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(person.email)}</small></span></button>`).join('')}</section>` : '';
-  target.innerHTML = `${userRows}<section class="search-products"><h2>Publicaciones</h2><div class="card-grid">${renderCards(await enrichPublications(data || []))}</div></section>`;
+  const cards = renderCards(await enrichPublications(data || []));
+  if (version !== searchVersion) return;
+  target.innerHTML = `${userRows}<section class="search-products"><h2>Publicaciones</h2><div class="card-grid">${cards}</div></section>`;
 }
 async function loadLoanDetail(id) { await expireLoans(); const { data:loan,error } = await supabase.from('loan_requests').select(loanSelect).eq('id',id).single(); if (error || !loan) { toast('No fue posible cargar esta solicitud.','error'); return null; } loan.requester = await profileSummary(loan.requester_id); loan.loan_offers = loan.loan_offers || []; loan.offerPeople = new Map((await Promise.all(loan.loan_offers.map(offer=>profileSummary(offer.lender_id)))).filter(Boolean).map(person=>[person.id,person])); return loan; }
 async function openLoanDetail(id) { if (!requireConfig()) return; const loan=await loadLoanDetail(id); if(!loan)return; const owner=state.session?.user.id===loan.requester_id; const offers=owner?loan.loan_offers.map(offer=>`<article class="list-card"><div><h3>${escapeHtml(loan.offerPeople.get(offer.lender_id)?.name||'Estudiante ITESA')}</h3><p>${escapeHtml(offer.note||'Sin mensaje adicional')}</p><span class="badge ${offer.status==='PENDING'?'':'pending'}">${escapeHtml(offer.status)}</span></div>${loan.status==='OPEN'&&offer.status==='PENDING'?`<button class="button compact" data-select-loan-offer="${offer.id}">Seleccionar</button>`:''}</article>`).join(''):''; const action=!owner&&loan.status==='OPEN'?'<button class="button success" data-action="open-loan-offer">Ofrecer préstamo</button>':''; const activeLoan=Array.isArray(loan.loans)?loan.loans[0]:loan.loans; const progress=activeLoan?`<p><strong>Proceso:</strong> ${loanStatusLabel(activeLoan.status)}${activeLoan.meeting_at?` · ${new Date(activeLoan.meeting_at).toLocaleString('es-MX')}`:''}</p>`:''; $('#modal-root').innerHTML=`<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="loan-detail-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button><p class="eyebrow">PRÉSTAMO</p><h2 id="loan-detail-title">${escapeHtml(loan.title)}</h2><p class="detail-description">${escapeHtml(loan.description)}</p><div class="detail-meta"><p><strong>Cantidad</strong><br>${loan.quantity}</p><p><strong>Carrera</strong><br>${escapeHtml(loan.careers?.code||'ITESA')}</p><p><strong>Límite</strong><br>${new Date(loan.deadline).toLocaleString('es-MX')}</p><p><strong>Uso</strong><br>${escapeHtml(loan.use_duration)}</p><p><strong>Devolución estimada</strong><br>${new Date(loan.estimated_return).toLocaleString('es-MX')}</p><p><strong>Estado</strong><br><span class="badge ${loan.status==='OPEN'?'':'pending'}">${loanStatusLabel(loan.status)}</span></p></div><p><strong>Solicitante:</strong> ${escapeHtml(loan.requester?.name||'Estudiante ITESA')}</p>${progress}${action}${owner?`<h3>Propuestas recibidas</h3>${offers||'<p>Aún no tienes propuestas.</p>'}`:''}</section></div>`; state.activeLoanRequest=loan; }
@@ -753,12 +809,20 @@ async function startPublicationEdit() {
   if (!product) return;
   if (product.owner_id !== state.session.user.id) return toast('Solo puedes editar tus propias publicaciones.', 'error');
   state.editingPublication = product; state.imagesToDelete = new Set(); closeModal(); location.hash = '#publish';
-  const form = $('#publish-form'); form.title.value = product.title; form.description.value = product.description; form.condition.value = product.condition; form.price.value = product.price; form.operation_type.value = product.operation_type; form.stock.value = product.stock;
+  const form = $('#publish-form'); form.title.value = product.title; form.description.value = product.description; form.condition.value = product.condition; form.price.value = product.price; form.operation_type.value = product.operation_type; syncPublicationPrice(form); form.stock.value = product.stock;
   $('#publish-title').textContent = 'Editar publicación'; $('#publish-submit').textContent = 'Guardar cambios'; $('#cancel-edit').hidden = false; form.stock.min = '0'; renderCurrentImages(); updatePublishFileUI(form.images); syncFloatingFields(form);
 }
 
 function resetPublicationMode() {
-  state.editingPublication = null; state.imagesToDelete = new Set(); const form = $('#publish-form'); form.reset(); form.stock.value = 1; form.stock.min = '1'; $('#publish-title').textContent = 'Comparte algo útil'; $('#publish-submit').textContent = 'Publicar artículo'; $('#cancel-edit').hidden = true; renderCurrentImages(); updatePublishFileUI(form.images); syncFloatingFields(form);
+  state.editingPublication = null; state.imagesToDelete = new Set(); const form = $('#publish-form'); form.reset(); syncPublicationPrice(form); form.stock.value = 1; form.stock.min = '1'; $('#publish-title').textContent = 'Comparte algo útil'; $('#publish-submit').textContent = 'Publicar artículo'; $('#cancel-edit').hidden = true; renderCurrentImages(); updatePublishFileUI(form.images); syncFloatingFields(form);
+}
+
+function syncPublicationPrice(form) {
+  const exchange = form.operation_type.value === 'EXCHANGE';
+  form.price.disabled = exchange;
+  if (exchange) form.price.value = '0';
+  else if (form.price.value === '0') form.price.value = '';
+  syncFloatingFields(form);
 }
 
 function validatePublicationForm(form, retainedCount) {
@@ -788,12 +852,12 @@ async function publish(form) {
   const valid = validatePublicationForm(form, retained.length); if (!valid) return;
   const { fields, images } = valid;
   if (!current) {
-    const payload = { owner_id:state.session.user.id, title:fields.get('title').trim(), description:fields.get('description').trim(), operation_type:fields.get('operation_type'), condition:fields.get('condition'), price:fields.get('price') || 0, stock:Number(fields.get('stock')), career_id:state.profile?.career_id };
+    const payload = { owner_id:state.session.user.id, title:fields.get('title').trim(), description:fields.get('description').trim(), operation_type:fields.get('operation_type'), condition:fields.get('condition'), price:fields.get('operation_type') === 'EXCHANGE' ? 0 : Number(fields.get('price')), stock:Number(fields.get('stock')), career_id:state.profile?.career_id };
     const { data:publication, error } = await supabase.from('publications').insert(payload).select().single(); if (error) return toast(error.message, 'error');
-    await uploadPublicationImages(publication, images, 0); form.reset(); updatePublishFileUI(form.images); syncFloatingFields(form); toast('Publicación creada.', 'success'); location.hash = '#home'; return;
+    await uploadPublicationImages(publication, images, 0); form.reset(); syncPublicationPrice(form); updatePublishFileUI(form.images); syncFloatingFields(form); toast('Publicación creada.', 'success'); location.hash = '#home'; return;
   }
   if (current.owner_id !== state.session.user.id) return toast('No tienes permiso para editar esta publicación.', 'error');
-  const stock = Number(fields.get('stock')); const status = stock === 0 ? 'COMPLETED' : current.status; const payload = { title:fields.get('title').trim(), description:fields.get('description').trim(), operation_type:fields.get('operation_type'), condition:fields.get('condition'), price:fields.get('price') || 0, stock, career_id:current.career_id, status, completed_at:status === 'COMPLETED' ? (current.completed_at || new Date().toISOString()) : null };
+  const stock = Number(fields.get('stock')); const status = stock === 0 ? 'COMPLETED' : current.status; const payload = { title:fields.get('title').trim(), description:fields.get('description').trim(), operation_type:fields.get('operation_type'), condition:fields.get('condition'), price:fields.get('operation_type') === 'EXCHANGE' ? 0 : Number(fields.get('price')), stock, career_id:current.career_id, status, completed_at:status === 'COMPLETED' ? (current.completed_at || new Date().toISOString()) : null };
   const { data:updated, error } = await supabase.from('publications').update(payload).eq('id',current.id).eq('owner_id',state.session.user.id).select().single(); if (error || !updated) return toast(error?.message || 'No fue posible actualizar la publicación.', 'error');
   for (const image of current.publication_images.filter(image => state.imagesToDelete.has(image.id))) { const removed = await supabase.storage.from('publication-images').remove([image.storage_path]); if (removed.error) return toast(`No se pudo eliminar una imagen: ${removed.error.message}`, 'error'); const deleted = await supabase.from('publication_images').delete().eq('id',image.id).eq('publication_id',current.id); if (deleted.error) return toast(deleted.error.message, 'error'); }
   for (let index = 0; index < retained.length; index++) { const positioned = await supabase.from('publication_images').update({ position:index }).eq('id',retained[index].id).eq('publication_id',current.id); if (positioned.error) return toast(positioned.error.message, 'error'); }
@@ -853,11 +917,13 @@ document.addEventListener('submit', event => {
 });
 document.addEventListener('input', event => {
   if (event.target.closest('.floating-field')) syncFloatingFields(event.target.closest('.floating-field').parentElement);
+  if (['loan-duration','loan-unit','loan-deadline','loan-return'].includes(event.target.id)) syncLoanTerm(event.target);
   if (event.target.dataset.avatarCrop) { state.avatarCrop[event.target.dataset.avatarCrop] = Number(event.target.value); const preview = $('#profile-avatar-preview'); if (preview) { preview.style.objectPosition = `${state.avatarCrop.x}% ${state.avatarCrop.y}%`; preview.style.transform = `scale(${state.avatarCrop.zoom})`; preview.style.transformOrigin = `${state.avatarCrop.x}% ${state.avatarCrop.y}%`; } }
   if (event.target.id === 'search-input' || event.target.closest('#search-filters')) triggerSearchUpdate();
 });
 document.addEventListener('change', event => {
   if (event.target.closest('.floating-field')) syncFloatingFields(event.target.closest('.floating-field').parentElement);
+  if (event.target.id === 'pub-operation') syncPublicationPrice(event.target.form);
   if (event.target.id === 'pub-images') updatePublishFileUI(event.target);
   if (event.target.id === 'profile-avatar-input') {
     const file = event.target.files?.[0];
@@ -985,5 +1051,5 @@ async function rejectLoanOffer(offerId) {
 async function viewReceivedLoanOffers(loanId) { const loan = await loadLoanDetail(loanId); if (!loan) return; const offers = loan.loan_offers || []; $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="received-offers-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button><h2 id="received-offers-title">Propuestas recibidas</h2>${offers.length ? offers.map(offer => `<article class="list-card"><div><h3>${escapeHtml(loan.offerPeople.get(offer.lender_id)?.name || 'Estudiante ITESA')}</h3><p>${escapeHtml(offer.note || 'Sin mensaje adicional')}</p></div>${offer.status === 'PENDING' && loan.status === 'OPEN' ? `<button class="button compact" data-select-loan-offer="${offer.id}">Seleccionar</button>` : `<span class="badge pending">${escapeHtml(offer.status)}</span>`}</article>`).join('') : '<p>Aún no hay propuestas para esta solicitud.</p>'}</section></div>`; }
 document.addEventListener('click', async event => { const offer = event.target.closest('[data-action="offer-loan-direct"]'); if (offer) { event.preventDefault(); event.stopImmediatePropagation(); await openLoanDetail(offer.dataset.loanId); return openLoanOfferForm(); } const view = event.target.closest('[data-action="view-my-loan-offers"]'); if (view) { event.preventDefault(); event.stopImmediatePropagation(); return viewReceivedLoanOffers(view.dataset.loanId); } }, true);
 
-async function init() { bindEvents(); bindLoanContacts(); syncFloatingFields(); window.addEventListener('beforeunload', stopChatsRealtime); await loadCareers(); await refreshSession(); registerCurrentServiceWorker().catch(error => console.error('No se pudo actualizar la aplicación instalada:', error)); if (isConfigured) { supabase.auth.onAuthStateChange(()=>refreshSession()); } else toast('Modo preparación: añade la URL y anon key de Supabase para activar las funciones.', ''); setView(location.hash.replace('#','') || 'home'); }
+async function init() { bindEvents(); bindLoanContacts(); syncFloatingFields(); window.addEventListener('beforeunload', stopChatsRealtime); await loadCareers(); await refreshSession(); registerCurrentServiceWorker().catch(error => console.error('No se pudo actualizar la aplicación instalada:', error)); if (isConfigured) { supabase.auth.onAuthStateChange(()=>{ setTimeout(refreshSession, 0); }); } else toast('Modo preparación: añade la URL y anon key de Supabase para activar las funciones.', ''); setView(location.hash.replace('#','') || 'home'); }
 init().catch(error => { console.error('No fue posible iniciar ITEStore:', error); const target = $('#feed') || $('#profile-content'); if (target) target.innerHTML = empty('No se pudo iniciar la aplicación. Recarga desde http://localhost:8000 después de aplicar las migraciones.', '⚠'); });

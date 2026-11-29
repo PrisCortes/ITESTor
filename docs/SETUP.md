@@ -84,3 +84,10 @@ Para pruebas supervisadas, un administrador de Supabase puede crearlos desde **A
 - **No llegan mensajes en vivo**: habilita `messages` en Replication/Realtime y recarga ambos clientes.
 - **No sube una imagen**: revisa que sea JPG/PNG menor a 5 MB, máximo cuatro, y que ejecutaste `storage.sql`.
 - **No aparecen carreras**: ejecuta `seed.sql` después del esquema.
+## Confirmación de correo en producción
+
+En Supabase, abre **Authentication → URL Configuration**. Guarda la dirección HTTPS de la raíz del despliegue de ITEStore en **Site URL** y agrega esa misma dirección con la barra final a **Redirect URLs**. El registro desde producción solicita esa ruta y el registro local utiliza la Site URL del proyecto.
+
+Si personalizaste el correo **Confirm signup**, el enlace debe usar `{{ .ConfirmationURL }}` para conservar la verificación del token. Después de guardar la configuración, prueba con un correo de confirmación nuevo desde el teléfono.
+
+Para mostrar el número de personas que calificaron cada perfil y conservar el título de los artículos vendidos en sus conversaciones, aplica `supabase/migrations/20261129_profile_counts_and_chat_titles.sql` después de las migraciones de perfiles y bloqueos.
