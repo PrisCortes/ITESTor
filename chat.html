@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#123f4b" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg" />
-  <link rel="stylesheet" href="css/variables.css?v=20261129-1" />
-  <link rel="stylesheet" href="css/base.css?v=20261129-1" />
-  <link rel="stylesheet" href="css/components.css?v=20261129-1" />
+  <link rel="stylesheet" href="css/variables.css?v=20261129-2" />
+  <link rel="stylesheet" href="css/base.css?v=20261129-2" />
+  <link rel="stylesheet" href="css/components.css?v=20261129-2" />
   <title>Chat | ITEStore</title>
   <style>
     html,
@@ -84,7 +84,7 @@
       font-size: 1rem;
       font-weight: 800;
       color: var(--ink);
-      text-transform: uppercase;
+      text-transform: none;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -494,7 +494,7 @@
       text-align: center;
     }
 
-    .chat-public-profile .avatar {
+    .chat-public-profile > .avatar {
       width: 84px;
       height: 84px;
       margin: 0 auto .2rem;
@@ -512,8 +512,17 @@
       width: 100%;
     }
 
+    .chat-publications .card-owner .avatar {
+      width: 36px;
+      height: 36px;
+      flex: 0 0 36px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
     .chat-publications .card-owner {
       pointer-events: none;
+      justify-content: flex-start;
     }
 
     .chat-profile-actions {
@@ -539,7 +548,7 @@
       <span id="chat-avatar" class="avatar avatar-fallback" aria-hidden="true">?</span>
       <button type="button" id="chat-profile-button" class="chat-header-info" aria-label="Ver perfil del usuario">
         <strong id="chat-user-name">Cargando…</strong>
-        <small id="chat-product-name">Operación ITEStore</small>
+        <small id="chat-product-name"></small>
       </button>
       <button type="button" id="chat-cancel-btn" class="chat-cancel-btn" hidden>Cancelar</button>
     </header>
@@ -564,6 +573,6 @@
 
   <div id="chat-modal-root"></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
-  <script type="module" src="js/chat.js?v=20261129-1"></script>
+  <script type="module" src="js/chat.js?v=20261129-2"></script>
 </body>
 </html>

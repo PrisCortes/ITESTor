@@ -1014,7 +1014,7 @@ small {
   font-size: 1.2rem;
   font-weight: 800;
   color: var(--orange);
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: .02em;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -1029,7 +1029,7 @@ small {
   color: var(--orange);
   font-size: 1.2rem;
   font-weight: 800;
-  text-transform: uppercase;
+  text-transform: none;
   text-align: center;
   padding: .15rem .25rem .25rem;
   outline: none;
@@ -1290,7 +1290,7 @@ small {
   font-size: 1rem;
   font-weight: 800;
   color: var(--ink);
-  text-transform: uppercase;
+  text-transform: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1475,5 +1475,9 @@ small {
   box-shadow: none;
 }
 
-.filter-trigger.loans-entry { background: var(--orange); border-color: var(--orange); color: var(--ink); }
+.filter-trigger.loans-entry { background: var(--orange); border-color: var(--orange); color: var(--white); }
 .chat-product-title { margin: 0; color: var(--ink-soft); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.rating-count { display: block; margin-top: .15rem; font-size: .78rem; font-weight: 400; letter-spacing: normal; color: var(--ink-soft); }
+#pub-price:disabled { background-color: #e4e2dc; color: #575b5c; opacity: 1; caret-color: transparent; cursor: not-allowed; }
+.floating-field:has(#pub-price:disabled) { background-color: #e4e2dc; }

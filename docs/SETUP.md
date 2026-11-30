@@ -91,3 +91,26 @@ En Supabase, abre **Authentication → URL Configuration**. Guarda la dirección
 Si personalizaste el correo **Confirm signup**, el enlace debe usar `{{ .ConfirmationURL }}` para conservar la verificación del token. Después de guardar la configuración, prueba con un correo de confirmación nuevo desde el teléfono.
 
 Para mostrar el número de personas que calificaron cada perfil y conservar el título de los artículos vendidos en sus conversaciones, aplica `supabase/migrations/20261129_profile_counts_and_chat_titles.sql` después de las migraciones de perfiles y bloqueos.
+
+Aplica `supabase/migrations/20261129_hide_direct_chats.sql` para que cada participante pueda quitar una conversación directa de su propia lista. Esta opción conserva el historial del otro participante.
+
+## Probar el panel administrativo
+
+En el SQL Editor del proyecto, consulta las cuentas administradoras existentes:
+
+```sql
+select p.email
+from public.profiles p
+join public.user_roles r on r.user_id = p.id
+where r.role = 'ADMIN';
+```
+
+Si necesitas habilitar tu cuenta de prueba, registra y confirma su correo en ITEStore. Desde **Authentication → Users**, copia su UUID. En el SQL Editor sustituye el marcador por el UUID que verificaste:
+
+```sql
+insert into public.user_roles (user_id, role)
+values ('UUID_DE_TU_CUENTA', 'ADMIN')
+on conflict (user_id) do nothing;
+```
+
+Inicia sesión con esa cuenta en ITEStore, o recarga si ya tienes la sesión abierta. Abre **Perfil → Administración** para consultar estadísticas y reportes.

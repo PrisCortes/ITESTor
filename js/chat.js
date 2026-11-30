@@ -169,6 +169,19 @@ function buildTimelineItems(messages) {
     });
   });
 
+  // Los avisos forman parte del historial y conservan la hora de inicio de cada espera.
+  const schedules = chatEvents.length ? chatEvents : fallbackEvents;
+  for (const eventType of ['TRANSACTION_MEETING','LOAN_DELIVERY_MEETING','LOAN_RETURN_MEETING']) {
+    const meeting = schedules.find(ev => ev.event_type === eventType && !ev.superseded_at);
+    if (!meeting) continue;
+    const returning = eventType === 'LOAN_RETURN_MEETING';
+    const confirmedAt = returning ? loan?.requester_returned_at
+      : eventType === 'TRANSACTION_MEETING' ? transaction?.delivered_at : loan?.lender_delivered_at;
+    const scheduledAt = meeting.created_at || meeting.details?.at;
+    const at = confirmedAt && new Date(confirmedAt) < new Date(scheduledAt) ? confirmedAt : scheduledAt;
+    if (at) items.push({ kind: 'waiting', created_at: at, label: returning ? 'Esperando confirmación de devolución' : 'Esperando confirmación de entrega' });
+  }
+
   // Confirmaciones de procesos
   if (transaction) {
     if (transaction.delivered_at) {
@@ -217,6 +230,10 @@ function buildTimelineItems(messages) {
       });
     }
   }
+
+  const delivery = transaction?.delivered_at || loan?.lender_delivered_at;
+  if (delivery) items.push({ kind:'waiting', created_at:delivery, label:'Esperando confirmación de recepción' });
+  if (loan?.requester_returned_at) items.push({ kind:'waiting', created_at:loan.requester_returned_at, label:'Esperando confirmación de recepción de la devolución' });
 
   // Mensajes de calificaciones enviadas y recibidas
   ratings.forEach(r => {
@@ -309,7 +326,7 @@ function renderMessages(messages) {
       return `${chip}${renderScheduleCard(item.data)}`;
     }
 
-    if (item.kind === 'confirmed') {
+    if (item.kind === 'confirmed' || item.kind === 'waiting') {
       return `${chip}<article class="process-confirmed-card">
         <strong>${safe(item.label)}</strong>
         <time>${formatTime(item.created_at)}</time>
@@ -675,7 +692,7 @@ async function openOtherUserProfile() {
       ${avatar(profile)}
       <h2 id="chat-profile-title">${safe(profile.name || 'Usuario')}</h2>
       <p class="muted">${safe(profile.email || '')}</p>
-      <p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5${ratingCount}</p>
+      <p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5<small class="rating-count">${ratingCount}</small></p>
       <div class="chat-profile-actions"><button type="button" class="button" data-chat-profile-action="chat">Chatear</button><button type="button" class="button secondary" data-chat-profile-action="block">Bloquear</button><button type="button" class="button secondary" data-chat-profile-action="report">Reportar</button></div>
       <h3>Publicaciones</h3>
       <div class="chat-publications">${cards}</div>
@@ -731,7 +748,9 @@ async function load(keepChannel = false) {
   otherUser = profileSummary || { id: otherId, name: 'Usuario' };
 
   $('#chat-user-name').textContent = otherUser.name || 'Nombre del usuario';
-  $('#chat-product-name').textContent = request?.publications?.title || loanRequest?.title || 'Nombre del producto';
+  const finished = ['COMPLETED','CANCELLED'].includes(transaction?.status) || ['REJECTED','COMPLETED','CANCELLED'].includes(request?.status)
+    || ['CLOSED','CANCELLED','EXPIRED'].includes(loanRequest?.status) || ['CLOSED','CANCELLED'].includes(loan?.status);
+  $('#chat-product-name').textContent = finished ? '' : (one(request?.publications)?.title || loanRequest?.title || '');
   $('#chat-avatar').outerHTML = `<span id="chat-avatar">${avatar(otherUser)}</span>`;
 
   if (loanRequest) await ensureLoanOfferInitialMessage();

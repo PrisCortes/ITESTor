@@ -60,7 +60,7 @@ function updatePublishFileUI(input) {
   }
   titleEl.textContent = files.length === 1 ? '1 imagen seleccionada' : `${files.length} imágenes seleccionadas`;
   previewEl.hidden = false;
-  previewEl.innerHTML = files.slice(0, 4).map(file => `<img src="${URL.createObjectURL(file)}" alt="${escapeHtml(file.name)}" />`).join('');
+  previewEl.innerHTML = files.map((file, index) => `<div class="current-image"><img src="${URL.createObjectURL(file)}" alt="${escapeHtml(file.name)}" /><button type="button" data-remove-selected="${index}" aria-label="Quitar ${escapeHtml(file.name)}">×</button></div>`).join('');
 }
 
 async function loadCareers() {
@@ -149,7 +149,39 @@ function openModal(templateId) { $('#modal-root').innerHTML = ''; const node = $
 function closeModal() { $('#modal-root').innerHTML = ''; }
 function openAuth() { openModal('auth-template'); $('#login-form').hidden = false; $('#register-form').hidden = true; }
 async function signIn(form) { if (!requireConfig()) return; const formData = new FormData(form); if (!validInstitutionalEmail(formData.get('email'))) return toast('Usa únicamente un correo @itesa.edu.mx.', 'error'); const { error } = await supabase.auth.signInWithPassword({ email: formData.get('email').trim(), password: formData.get('password') }); if (error) return toast(error.message, 'error'); toast('Sesión iniciada.', 'success'); closeModal(); await refreshSession(); }
-async function register(form) { if (!requireConfig()) return; const data = new FormData(form); if (!validInstitutionalEmail(data.get('email'))) return toast('El correo debe terminar exactamente en @itesa.edu.mx.', 'error'); if (data.get('password') !== data.get('passwordConfirm')) return toast('Las contraseñas no coinciden.', 'error'); const { error } = await supabase.auth.signUp({ email:data.get('email').trim(), password:data.get('password'), options:{ data:{ name:data.get('name').trim(), career_id:data.get('career_id') }, ...(location.protocol === 'https:' ? { emailRedirectTo: new URL('/', location.origin).href } : {}) } }); if (error) return toast(error.message, 'error'); toast('Revisa tu correo institucional para confirmar tu cuenta.', 'success'); }
+async function register(form) {
+  if (!requireConfig()) return;
+  const data = new FormData(form);
+  if (!validInstitutionalEmail(data.get('email'))) return toast('El correo debe terminar exactamente en @itesa.edu.mx.', 'error');
+  if (data.get('password') !== data.get('passwordConfirm')) return toast('Las contraseñas no coinciden.', 'error');
+  const submit = form.querySelector('[type="submit"]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  try {
+    const email = data.get('email').trim();
+    const { error } = await supabase.auth.signUp({
+      email, password: data.get('password'),
+      options: {
+        data: { name: data.get('name').trim(), career_id: data.get('career_id') },
+        ...(location.protocol === 'https:' ? { emailRedirectTo: new URL('/', location.origin).href } : {})
+      }
+    });
+    if (!form.isConnected) return;
+    if (error?.code === 'over_email_send_rate_limit' || /email rate limit exceeded/i.test(error?.message || '')) {
+      $('[data-auth-tab="login"]').click();
+      const login = $('#login-form');
+      login.elements.email.value = email;
+      login.elements.password.value = data.get('password');
+      syncFloatingFields(login);
+      return toast('Inicia sesión con estos datos');
+    }
+    if (error) return toast(error.message, 'error');
+    toast('Revisa tu correo institucional para confirmar tu cuenta.', 'success');
+  } finally {
+    submit.disabled = false;
+  }
+}
+
 async function recoverPassword() { const email = prompt('Escribe tu correo institucional para recuperar tu contraseña:'); if (!email) return; if (!validInstitutionalEmail(email)) return toast('Usa un correo @itesa.edu.mx.', 'error'); const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` }); toast(error ? error.message : 'Te enviamos un enlace de recuperación.', error ? 'error' : 'success'); }
 async function refreshSession() { if (!isConfigured) return renderProfile(); const { data:{session} } = await supabase.auth.getSession(); state.session = session; state.profile = null; state.isAdmin = false; if (session) { const [{ data:profile }, { data:role }, ratingCount] = await Promise.all([supabase.from('profiles').select('id,name,email,career_id,rating_average,avatar_path,avatar_url,careers(code,name)').eq('id',session.user.id).maybeSingle(), supabase.from('user_roles').select('role').eq('user_id',session.user.id).maybeSingle(), profileRatingCount(session.user.id)]); state.profile = profile && { ...profile, ratingCount }; state.isAdmin = role?.role === 'ADMIN'; await loadFavorites(); } const sessionButton = $('#session-button'); const signedIn = Boolean(state.session); sessionButton.innerHTML = signedIn ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4"/><path d="M7 12h11"/></svg>' : '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/><path d="M10 8l-4 4 4 4"/><path d="M17 12H6"/></svg>'; sessionButton.setAttribute('aria-label', signedIn ? 'Cerrar sesión' : 'Abrir inicio de sesión'); const navAvatar = $('#nav-profile-icon'); if (navAvatar) navAvatar.innerHTML = state.profile?.avatar_url ? `<img src="${escapeHtml(state.profile.avatar_url)}" alt="" />` : '<svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 22c.8-4.1 3.4-6 8-6s7.2 1.9 8 6"/></svg>'; syncChatsRealtime(location.hash === '#chats'); syncPublicationsRealtime(); renderProfile(); }
 
@@ -179,8 +211,9 @@ function renderProfile() {
   const rating = Math.round(Number(profile.rating_average || 0));
   const stars = '★'.repeat(rating) + '☆'.repeat(5 - rating);
   const avatarSrc = state.pendingAvatarPreview || profile.avatar_url;
-  const avatarNode = avatarSrc
-    ? `<img class="avatar" id="profile-avatar-preview" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(displayName)}" style="object-position:${state.avatarCrop.x}% ${state.avatarCrop.y}%;transform:scale(${state.avatarCrop.zoom});transform-origin:${state.avatarCrop.x}% ${state.avatarCrop.y}%" />`
+  const avatarNode = state.pendingAvatarFile
+    ? '<canvas class="avatar" id="profile-avatar-preview" width="512" height="512" aria-label="Encuadre de la foto"></canvas>'
+    : avatarSrc ? `<img class="avatar" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(displayName)}" />`
     : `<span class="avatar avatar-fallback" id="profile-avatar-preview" aria-label="${escapeHtml(displayName)}">${escapeHtml(displayName.slice(0, 1).toUpperCase())}</span>`;
 
   const cardContent = state.profileEditing
@@ -196,7 +229,7 @@ function renderProfile() {
         <div class="profile-info">
           <input id="profile-name" class="profile-name-input" name="name" maxlength="120" required aria-label="Nombre de usuario" value="${escapeHtml(displayName)}" />
           <p class="profile-email-text">${escapeHtml(profile.email || state.session.user.email)}</p>
-          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span><small>${profile.ratingCount || ''}</small></p>
+          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span><small class="rating-count">${profile.ratingCount || ''}</small></p>
         </div>
         <div class="profile-card-actions">
           <button class="button" type="submit">Guardar</button>
@@ -208,7 +241,7 @@ function renderProfile() {
         <div class="profile-info">
           <h2 class="profile-display-name">${escapeHtml(displayName)}</h2>
           <p class="profile-email-text">${escapeHtml(profile.email || state.session.user.email)}</p>
-          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span><small>${profile.ratingCount || ''}</small></p>
+          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span><small class="rating-count">${profile.ratingCount || ''}</small></p>
         </div>
         <div class="profile-card-actions">
           <button class="button" type="button" data-action="edit-profile">Editar</button>
@@ -235,9 +268,23 @@ function renderProfile() {
     <div class="profile-actions">
       <button class="button" type="button" data-action="enable-notifications">Activar notificaciones</button>
       ${state.isAdmin ? '<a class="button secondary" href="#admin">Administración</a>' : ''}
+      <button class="button secondary" type="button" data-action="blocked-users">Usuarios bloqueados</button>
       <button class="button secondary" type="button" data-action="logout">Cerrar sesión</button>
     </div>`;
 
+  const preview = $('#profile-avatar-preview', root);
+  if (preview instanceof HTMLCanvasElement) {
+    const image = new Image();
+    const redraw = () => {
+      if (preview.isConnected && image.naturalWidth) drawAvatar(preview, image, state.avatarCrop);
+    };
+    image.onload = redraw;
+    root.querySelectorAll('[data-avatar-crop]').forEach(slider => slider.addEventListener('input', () => {
+      state.avatarCrop[slider.dataset.avatarCrop] = Number(slider.value);
+      redraw();
+    }));
+    image.src = state.pendingAvatarPreview;
+  }
   requestAnimationFrame(syncProfileTabsHints);
   loadProfileTab(currentTab);
 }
@@ -252,7 +299,7 @@ async function saveProfile(form) {
   const file = state.pendingAvatarFile || data.get('avatar');
   if (file && file.size > 0) {
     if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 15 * 1024 * 1024) return toast('Selecciona una foto JPG, PNG o WEBP de hasta 15 MB.', 'error');
-    const optimized = await prepareAvatarUpload(file, state.avatarCrop);
+    const optimized = await prepareAvatarUpload(file, { ...state.avatarCrop });
     const extension = 'jpg';
     const newPath = `${state.session.user.id}/avatar-${crypto.randomUUID()}.${extension}`;
     let upload = await supabase.storage.from('profile-images').upload(newPath, optimized, { contentType: optimized.type, upsert: true });
@@ -270,10 +317,29 @@ async function saveProfile(form) {
   if (error) return toast(error.message, 'error');
   state.profileEditing = false;
   state.pendingAvatarFile = null;
-  state.pendingAvatarPreview = null;
+  clearAvatarPreview();
   state.avatarCrop = { zoom: 1, x: 50, y: 50 };
   toast('Perfil actualizado.', 'success');
   await refreshSession();
+}
+
+function clearAvatarPreview() {
+  if (state.pendingAvatarPreview) URL.revokeObjectURL(state.pendingAvatarPreview);
+  state.pendingAvatarPreview = null;
+}
+
+function drawAvatar(canvas, image, crop) {
+  const size = canvas.width;
+  const context = canvas.getContext('2d');
+  const baseScale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
+  const scale = baseScale * Number(crop?.zoom || 1);
+  const width = image.naturalWidth * scale;
+  const height = image.naturalHeight * scale;
+  const x = (size - width) * (Number(crop?.x ?? 50) / 100);
+  const y = (size - height) * (Number(crop?.y ?? 50) / 100);
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, size, size);
+  context.drawImage(image, x, y, width, height);
 }
 
 async function prepareAvatarUpload(file, crop) {
@@ -283,14 +349,7 @@ async function prepareAvatarUpload(file, crop) {
     const size = 512;
     const canvas = document.createElement('canvas');
     canvas.width = size; canvas.height = size;
-    const context = canvas.getContext('2d');
-    const baseScale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
-    const scale = baseScale * Number(crop?.zoom || 1);
-    const width = image.naturalWidth * scale;
-    const height = image.naturalHeight * scale;
-    const x = (size - width) * (Number(crop?.x ?? 50) / 100);
-    const y = (size - height) * (Number(crop?.y ?? 50) / 100);
-    context.drawImage(image, x, y, width, height);
+    drawAvatar(canvas, image, crop);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .9));
     if (!blob) throw new Error('No fue posible procesar la imagen.');
     return new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
@@ -380,8 +439,19 @@ function openReportDialog(type, id) {
   syncFloatingFields($('#modal-root'));
 }
 async function submitReport(form) { const reason = new FormData(form).get('reason').trim(); if (reason.length < 2) return toast('Indica un motivo válido.', 'error'); const type = form.dataset.reportType; const payload = type === 'publication' ? { publication_id:form.dataset.reportId, reporter_id:state.session.user.id, reason } : { reported_user_id:form.dataset.reportId, reporter_id:state.session.user.id, reason }; const { error } = await supabase.from(type === 'publication' ? 'publication_reports' : 'user_reports').insert(payload); if (error) return toast(error.code === '23505' ? 'Ya enviaste un reporte para este elemento.' : error.message, 'error'); toast('Reporte enviado para revisión.', 'success'); closeModal(); }
-async function openPublicProfile(userId) { if (!requireConfig() || userId === state.session?.user.id) return location.hash = '#profile'; if (!requireAuth()) return; const [{ data:profiles, error }, ratingCount] = await Promise.all([supabase.rpc('get_public_profile', { p_profile_id:userId }), profileRatingCount(userId)]); const profile = profiles?.[0]; if (error || !profile) return toast('Este perfil no está disponible.', 'error'); const { data:publications } = await supabase.from('publications').select('id,owner_id,title,description,condition,price,stock,operation_type,status,created_at,careers(code),publication_images(public_url,position)').eq('owner_id',userId).eq('status','AVAILABLE').order('created_at',{ascending:false}); const stars = '★'.repeat(Math.round(Number(profile.rating_average || 0))) + '☆'.repeat(5 - Math.round(Number(profile.rating_average || 0))); $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal public-profile" role="dialog" aria-modal="true" aria-labelledby="public-profile-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button>${avatarMarkup(profile)}<h2 id="public-profile-title">${escapeHtml(profile.name)}</h2><p class="muted">${escapeHtml(profile.email)}</p><p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5${ratingCount}</p><div class="profile-actions"><button class="button" data-action="chat-with-user" data-user-id="${profile.id}">Chatear</button><button class="button secondary" data-action="block-user" data-user-id="${profile.id}">Bloquear</button><button class="button secondary" data-action="report-user" data-user-id="${profile.id}">Reportar</button>${state.isAdmin ? `<button class="button secondary" data-action="suspend-user" data-user-id="${profile.id}">Suspender</button>` : ''}</div><h3>Publicaciones</h3><div class="card-grid">${renderCards(await enrichPublications(publications || []))}</div></section></div>`; }
+async function openPublicProfile(userId) { if (!requireConfig() || userId === state.session?.user.id) return location.hash = '#profile'; if (!requireAuth()) return; const [{ data:profiles, error }, ratingCount] = await Promise.all([supabase.rpc('get_public_profile', { p_profile_id:userId }), profileRatingCount(userId)]); const profile = profiles?.[0]; if (error || !profile) return toast('Este perfil no está disponible.', 'error'); const { data:publications } = await supabase.from('publications').select('id,owner_id,title,description,condition,price,stock,operation_type,status,created_at,careers(code),publication_images(public_url,position)').eq('owner_id',userId).eq('status','AVAILABLE').order('created_at',{ascending:false}); const stars = '★'.repeat(Math.round(Number(profile.rating_average || 0))) + '☆'.repeat(5 - Math.round(Number(profile.rating_average || 0))); $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal public-profile" role="dialog" aria-modal="true" aria-labelledby="public-profile-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button>${avatarMarkup(profile)}<h2 id="public-profile-title">${escapeHtml(profile.name)}</h2><p class="muted">${escapeHtml(profile.email)}</p><p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5<small class="rating-count">${ratingCount}</small></p><div class="profile-actions"><button class="button" data-action="chat-with-user" data-user-id="${profile.id}">Chatear</button><button class="button secondary" data-action="block-user" data-user-id="${profile.id}">Bloquear</button><button class="button secondary" data-action="report-user" data-user-id="${profile.id}">Reportar</button>${state.isAdmin ? `<button class="button secondary" data-action="suspend-user" data-user-id="${profile.id}">Suspender</button>` : ''}</div><h3>Publicaciones</h3><div class="card-grid">${renderCards(await enrichPublications(publications || []))}</div></section></div>`; }
 async function chatWithUser(userId) { if (!requireAuth()) return; const me = state.session.user.id; const button = document.activeElement?.matches?.('[data-action="chat-with-user"]') ? document.activeElement : null; if (button) { button.disabled = true; button.textContent = 'Abriendo…'; } const pair = `and(participant_a.eq.${me},participant_b.eq.${userId}),and(participant_a.eq.${userId},participant_b.eq.${me})`; const { data, error } = await supabase.from('chats').select('id').or(pair).order('updated_at', { ascending:false }).limit(1); if (error) { if (button) { button.disabled = false; button.textContent = 'Chatear'; } return toast(error.message, 'error'); } let chat = data?.[0]; if (!chat) { const { data:created, error:creationError } = await supabase.from('chats').insert({ participant_a:me, participant_b:userId }).select('id').single(); if (creationError) { if (button) { button.disabled = false; button.textContent = 'Chatear'; } return toast(creationError.message, 'error'); } chat = created; } closeModal(); location.href = chatUrl(chat.id); }
+async function openBlockedUsers() {
+  if (!requireAuth()) return;
+  const { data: blocks, error } = await supabase.from('user_blocks').select('blocked_id').eq('blocker_id', state.session.user.id).order('created_at', { ascending:false });
+  if (error) return toast('No se pudieron cargar tus bloqueos.', 'error');
+  const ids = blocks.map(row => row.blocked_id);
+  const { data: people, error: namesError } = ids.length ? await supabase.from('public_profile_summaries').select('id,name').in('id', ids) : { data:[] };
+  if (namesError) return toast('No se pudieron cargar los nombres.', 'error');
+  const names = new Map(people.map(person => [person.id, person.name]));
+  const rows = ids.map(id => `<article class="list-card"><strong>${escapeHtml(names.get(id) || 'Usuario')}</strong><button class="button compact" data-action="unblock-user" data-user-id="${id}">Desbloquear</button></article>`);
+  $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="blocked-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button><h2 id="blocked-title">Usuarios bloqueados</h2>${rows.join('') || '<p>No tienes usuarios bloqueados.</p>'}</section></div>`;
+}
 async function blockUser(userId) { if (!requireAuth()) return; const reason = prompt('Indica brevemente el motivo del bloqueo:'); if (reason === null) return; if (reason.trim().length < 2) return toast('Indica un motivo de al menos dos caracteres.', 'error'); const { error } = await supabase.from('user_blocks').insert({ blocker_id:state.session.user.id, blocked_id:userId, reason:reason.trim() }); if (error) return toast(error.code === '23505' ? 'Este usuario ya está bloqueado.' : error.message, 'error'); toast('Usuario bloqueado. Sus publicaciones e interacciones nuevas ya no serán visibles.', 'success'); closeModal(); loadPublications(); }
 async function renderAdmin() { const root = $('#admin-content'); if (!state.session || !state.isAdmin) { root.innerHTML = empty('No tienes acceso al módulo administrativo.', '⚠'); return; } root.innerHTML = empty('Cargando panel administrativo…', '◌'); const [{ data:stats }, { data:publicationReports }, { data:userReports }] = await Promise.all([supabase.rpc('admin_statistics'), supabase.from('publication_reports').select('id,reason,status,created_at,publication_id,reporter_id').order('created_at',{ascending:false}), supabase.from('user_reports').select('id,reason,status,created_at,reported_user_id,reporter_id').order('created_at',{ascending:false})]); const ids = [...new Set([...(publicationReports || []).flatMap(item => [item.reporter_id]), ...(userReports || []).flatMap(item => [item.reporter_id,item.reported_user_id])])]; const { data:people } = ids.length ? await supabase.from('public_profile_summaries').select('id,name').in('id',ids) : { data:[] }; const peopleById = new Map((people || []).map(person => [person.id,person.name])); const rows = (items,type) => (items || []).map(item => `<article class="list-card"><div><h3>${type === 'PUBLICATION' ? 'Reporte de publicación' : `Reporte de ${escapeHtml(peopleById.get(item.reported_user_id) || 'usuario')}`}</h3><p>${escapeHtml(item.reason)}</p><small>Reportó: ${escapeHtml(peopleById.get(item.reporter_id) || 'Usuario')} · ${new Date(item.created_at).toLocaleString('es-MX')} · ${escapeHtml(item.status)}</small></div>${item.status === 'OPEN' ? `<button class="button compact" data-action="resolve-report" data-report-type="${type}" data-report-id="${item.id}">Resolver</button>` : ''}</article>`).join('') || '<p>No hay reportes.</p>'; const months = (stats?.sales_completed_by_month || []).map(item => `<li>${escapeHtml(item.month)}: ${item.count}</li>`).join('') || '<li>Sin ventas finalizadas.</li>'; root.innerHTML = `<section class="stats-grid"><article><strong>${stats?.total_users || 0}</strong><span>usuarios</span></article><article><strong>${stats?.loans_completed || 0}</strong><span>préstamos finalizados</span></article><article><strong>${stats?.loans_overdue || 0}</strong><span>préstamos sin devolución</span></article><article><strong>${stats?.total_publications || 0}</strong><span>publicaciones</span></article><article><strong>${stats?.expired_requests_without_offer || 0}</strong><span>solicitudes vencidas</span></article></section><section class="admin-months"><h2>Ventas finalizadas por mes</h2><ul>${months}</ul></section><h2>Reportes de publicaciones</h2>${rows(publicationReports,'PUBLICATION')}<h2>Reportes de usuarios</h2>${rows(userReports,'USER')}`; }
 async function resolveReport(button) { const resolution = prompt('Describe brevemente la resolución:'); if (resolution === null) return; const { error } = await supabase.rpc('admin_resolve_report', { p_report_type:button.dataset.reportType, p_report_id:button.dataset.reportId, p_status:'RESOLVED', p_resolution:resolution.trim() || null }); if (error) return toast(error.message, 'error'); toast('Reporte resuelto.', 'success'); renderAdmin(); }
@@ -433,7 +503,7 @@ async function createTransactionRequest(event, product) {
   location.hash = '#chats';
 }
 
-const chatSelect = 'id,participant_a,participant_b,created_at,updated_at,transaction_requests(id,status,updated_at,publications(title),transactions(id,status,completed_at,cancelled_at,updated_at,meeting_at,payment_method,meeting_points(name))),loan_requests(id,title,status,updated_at,loans(id,status,closed_at,updated_at,meeting_point_id,meeting_at,return_meeting_point_id,return_meeting_at,delivery_point:meeting_points!loans_meeting_point_id_fkey(name),return_point:meeting_points!loans_return_meeting_point_id_fkey(name)))';
+const chatSelect = 'id,transaction_request_id,loan_request_id,participant_a,participant_b,created_at,updated_at,transaction_requests(id,status,updated_at,publications(title),transactions(id,status,completed_at,cancelled_at,updated_at,meeting_at,payment_method,meeting_points(name))),loan_requests(id,title,status,updated_at,loans(id,status,closed_at,updated_at,meeting_point_id,meeting_at,return_meeting_point_id,return_meeting_at,delivery_point:meeting_points!loans_meeting_point_id_fkey(name),return_point:meeting_points!loans_return_meeting_point_id_fkey(name)))';
 const asOne = value => Array.isArray(value) ? value[0] : value;
 const chatPreview = value => value && value.length > 52 ? `${value.slice(0, 51)}…` : value;
 const chatListStamp = value => { const date = new Date(value); const today = new Date(); const sameDay = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate(); return sameDay ? date.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase() : date.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric' }); };
@@ -574,10 +644,11 @@ async function loadChats() {
       const messageAfterFinish = Boolean(finished && message && processEndedAt && new Date(message.created_at) > new Date(processEndedAt));
       const isUnread = Boolean(message && message.sender_id !== userId && !receipt?.read_at && (!finished || messageAfterFinish));
       const topRight = isUnread ? '<span class="chat-unread-dot" aria-label="Mensaje sin leer"></span>' : '';
-      const previewText = message && (!finished || messageAfterFinish) ? chatPreview(message.content) : 'Proceso terminado';
+      const previewText = message && (!finished || messageAfterFinish) ? chatPreview(message.content) : finished ? 'Proceso terminado' : 'Aún no hay mensajes';
       const statusIcon = message && (!finished || messageAfterFinish) ? chatRowStatusIcon(message, userId) : '';
       const timeText = chatListStamp(message?.created_at || chat.updated_at || chat.created_at);
-      const deleteButton = finished ? `<button type="button" class="chat-delete-btn chat-delete-bottom" data-action="hide-chat" data-chat-id="${chat.id}" aria-label="Eliminar conversación" title="Eliminar conversación"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2 2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>` : '';
+      const direct = !chat.transaction_request_id && !chat.loan_request_id;
+      const deleteButton = finished || direct ? `<button type="button" class="chat-delete-btn chat-delete-bottom" data-action="hide-chat" data-chat-id="${chat.id}" aria-label="Eliminar conversación" title="Eliminar conversación"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2 2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>` : '';
 
       return `<article class="chat-row ${isUnread ? 'unread' : ''}" data-chat-id="${chat.id}" role="link" tabindex="0">
         <div class="chat-row-avatar">${avatarMarkup(other, userName)}</div>
@@ -586,9 +657,9 @@ async function loadChats() {
             <h3 class="chat-row-name">${escapeHtml(userName)}</h3>
             ${topRight}
           </div>
-          ${productTitle ? `<p class="chat-product-title">${escapeHtml(productTitle)}</p>` : ''}
           <p class="chat-row-preview">${escapeHtml(previewText)}</p>
           <div class="chat-row-bottom">
+            ${productTitle ? `<span class="chat-product-title">${escapeHtml(productTitle)}</span>` : ''}
             ${statusIcon}
             <time class="chat-row-time">${escapeHtml(timeText)}</time>
             ${deleteButton}
@@ -642,7 +713,7 @@ function syncLoanTerm(field) {
 }
 
 async function createLoan(form) { if (!requireAuth()) return; const fields = new FormData(form); const deadline = new Date(fields.get('deadline')); const estimatedReturn = new Date(fields.get('estimated_return')); if (!fields.get('title').trim() || !fields.get('description').trim() || Number(fields.get('quantity')) < 1 || !fields.get('career_id')) return toast('Completa todos los campos obligatorios.', 'error'); if (deadline <= new Date() || estimatedReturn <= deadline) return toast('Usa fechas coherentes: límite futuro y devolución posterior.', 'error'); const { error } = await supabase.from('loan_requests').insert({ requester_id:state.session.user.id,title:fields.get('title').trim(),description:fields.get('description').trim(),quantity:Number(fields.get('quantity')),career_id:fields.get('career_id'),deadline:deadline.toISOString(),use_duration:new Intl.NumberFormat('es-MX', { style:'unit', unit:{ '1440':'day', '60':'hour', '1':'minute' }[form.duration_unit.value], unitDisplay:'long' }).format(Number(fields.get('use_duration'))),estimated_return:estimatedReturn.toISOString(),status:'OPEN' }); if (error) return toast(error.message, 'error'); toast('Solicitud de préstamo publicada.', 'success'); closeModal(); loadLoans(); }
-async function logout() { if (!isConfigured) return; await supabase.auth.signOut(); state.profileEditing = false; state.pendingAvatarFile = null; state.pendingAvatarPreview = null; await refreshSession(); toast('Sesión cerrada.'); location.hash='#home'; }
+async function logout() { if (!isConfigured) return; await supabase.auth.signOut(); state.profileEditing = false; state.pendingAvatarFile = null; clearAvatarPreview(); await refreshSession(); toast('Sesión cerrada.'); location.hash='#home'; }
 
 function bindEvents() {
   window.addEventListener('hashchange',()=>setView(location.hash.replace('#','') || 'home'));
@@ -658,13 +729,13 @@ function bindEvents() {
     if (action === 'edit-profile') {
       state.profileEditing = true;
       state.pendingAvatarFile = null;
-      state.pendingAvatarPreview = null;
+      clearAvatarPreview();
       renderProfile();
     }
     if (action === 'cancel-profile-edit') {
       state.profileEditing = false;
       state.pendingAvatarFile = null;
-      state.pendingAvatarPreview = null;
+      clearAvatarPreview();
       renderProfile();
     }
     if (action === 'scroll-profile-tabs') {
@@ -869,6 +940,15 @@ document.addEventListener('click', event => {
   if (action === 'request-from-detail') openRequestForm(state.detailPublication);
   if (action === 'edit-publication') startPublicationEdit();
   if (event.target.id === 'cancel-edit') { resetPublicationMode(); location.hash = '#home'; }
+  const removeSelected = event.target.closest('[data-remove-selected]');
+  if (removeSelected) {
+    const input = $('#pub-images');
+    const remaining = new DataTransfer();
+    [...input.files].forEach((file, index) => { if (index !== Number(removeSelected.dataset.removeSelected)) remaining.items.add(file); });
+    input.files = remaining.files;
+    updatePublishFileUI(input);
+    return;
+  }
   const imageButton = event.target.closest('[data-remove-image]'); if (imageButton) { state.imagesToDelete.add(imageButton.dataset.removeImage); renderCurrentImages(); }
 });
 
@@ -904,6 +984,15 @@ document.addEventListener('click', async event => {
   if (action === 'report-user') return openReportDialog('user', trigger.dataset.userId);
   if (action === 'open-public-profile') return openPublicProfile(trigger.dataset.userId);
   if (action === 'chat-with-user') return chatWithUser(trigger.dataset.userId);
+  if (action === 'blocked-users') return openBlockedUsers();
+  if (action === 'unblock-user') {
+    if (!requireAuth()) return;
+    const { error } = await supabase.from('user_blocks').delete().eq('blocker_id', state.session.user.id).eq('blocked_id', trigger.dataset.userId);
+    if (error) return toast(error.message, 'error');
+    toast('Usuario desbloqueado.', 'success');
+    loadPublications();
+    return openBlockedUsers();
+  }
   if (action === 'block-user') return blockUser(trigger.dataset.userId);
   if (action === 'suspend-user') return suspendUser(trigger.dataset.userId);
   if (action === 'resolve-report') return resolveReport(trigger);
@@ -918,7 +1007,6 @@ document.addEventListener('submit', event => {
 document.addEventListener('input', event => {
   if (event.target.closest('.floating-field')) syncFloatingFields(event.target.closest('.floating-field').parentElement);
   if (['loan-duration','loan-unit','loan-deadline','loan-return'].includes(event.target.id)) syncLoanTerm(event.target);
-  if (event.target.dataset.avatarCrop) { state.avatarCrop[event.target.dataset.avatarCrop] = Number(event.target.value); const preview = $('#profile-avatar-preview'); if (preview) { preview.style.objectPosition = `${state.avatarCrop.x}% ${state.avatarCrop.y}%`; preview.style.transform = `scale(${state.avatarCrop.zoom})`; preview.style.transformOrigin = `${state.avatarCrop.x}% ${state.avatarCrop.y}%`; } }
   if (event.target.id === 'search-input' || event.target.closest('#search-filters')) triggerSearchUpdate();
 });
 document.addEventListener('change', event => {
