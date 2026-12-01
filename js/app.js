@@ -79,6 +79,16 @@ function fillCareerSelects(root = document) {
   syncFloatingFields(root);
 }
 
+function openSessionView(afterLogin = false) {
+  const view = location.hash.slice(1) || 'home';
+  if (state.isAdmin && (afterLogin || view === 'home')) {
+    history.replaceState(history.state, '', '#admin');
+    setView('admin');
+    return;
+  }
+  setView(view);
+}
+
 function setView(name) {
   const target = ['home','search','publish','chats','profile','loans','admin'].includes(name) ? name : 'home';
   $$('.view').forEach(view => view.classList.toggle('active', view.dataset.view === target));
@@ -148,7 +158,7 @@ async function loadPublications(filters = {}) { const target = $('#feed'); if (!
 function openModal(templateId) { $('#modal-root').innerHTML = ''; const node = $(`#${templateId}`).content.cloneNode(true); $('#modal-root').append(node); fillCareerSelects($('#modal-root')); syncFloatingFields($('#modal-root')); }
 function closeModal() { $('#modal-root').innerHTML = ''; }
 function openAuth() { openModal('auth-template'); $('#login-form').hidden = false; $('#register-form').hidden = true; }
-async function signIn(form) { if (!requireConfig()) return; const formData = new FormData(form); if (!validInstitutionalEmail(formData.get('email'))) return toast('Usa únicamente un correo @itesa.edu.mx.', 'error'); const { error } = await supabase.auth.signInWithPassword({ email: formData.get('email').trim(), password: formData.get('password') }); if (error) return toast(error.message, 'error'); toast('Sesión iniciada.', 'success'); closeModal(); await refreshSession(); }
+async function signIn(form) { if (!requireConfig()) return; const formData = new FormData(form); if (!validInstitutionalEmail(formData.get('email'))) return toast('Usa únicamente un correo @itesa.edu.mx.', 'error'); const { error } = await supabase.auth.signInWithPassword({ email: formData.get('email').trim(), password: formData.get('password') }); if (error) return toast(error.message, 'error'); toast('Sesión iniciada.', 'success'); closeModal(); await refreshSession(); openSessionView(true); }
 async function register(form) {
   if (!requireConfig()) return;
   const data = new FormData(form);
@@ -183,7 +193,31 @@ async function register(form) {
 }
 
 async function recoverPassword() { const email = prompt('Escribe tu correo institucional para recuperar tu contraseña:'); if (!email) return; if (!validInstitutionalEmail(email)) return toast('Usa un correo @itesa.edu.mx.', 'error'); const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` }); toast(error ? error.message : 'Te enviamos un enlace de recuperación.', error ? 'error' : 'success'); }
-async function refreshSession() { if (!isConfigured) return renderProfile(); const { data:{session} } = await supabase.auth.getSession(); state.session = session; state.profile = null; state.isAdmin = false; if (session) { const [{ data:profile }, { data:role }, ratingCount] = await Promise.all([supabase.from('profiles').select('id,name,email,career_id,rating_average,avatar_path,avatar_url,careers(code,name)').eq('id',session.user.id).maybeSingle(), supabase.from('user_roles').select('role').eq('user_id',session.user.id).maybeSingle(), profileRatingCount(session.user.id)]); state.profile = profile && { ...profile, ratingCount }; state.isAdmin = role?.role === 'ADMIN'; await loadFavorites(); } const sessionButton = $('#session-button'); const signedIn = Boolean(state.session); sessionButton.innerHTML = signedIn ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4"/><path d="M7 12h11"/></svg>' : '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/><path d="M10 8l-4 4 4 4"/><path d="M17 12H6"/></svg>'; sessionButton.setAttribute('aria-label', signedIn ? 'Cerrar sesión' : 'Abrir inicio de sesión'); const navAvatar = $('#nav-profile-icon'); if (navAvatar) navAvatar.innerHTML = state.profile?.avatar_url ? `<img src="${escapeHtml(state.profile.avatar_url)}" alt="" />` : '<svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 22c.8-4.1 3.4-6 8-6s7.2 1.9 8 6"/></svg>'; syncChatsRealtime(location.hash === '#chats'); syncPublicationsRealtime(); renderProfile(); }
+async function refreshSession() {
+  if (!isConfigured) return renderProfile();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (state.session?.user.id !== session?.user.id) {
+    state.profile = null;
+    state.isAdmin = false;
+    $('#admin-content').replaceChildren();
+  }
+  state.session = session;
+  if (session) {
+    const [{ data: profile }, { data: admin, error: roleError }, ratingCount] = await Promise.all([
+      supabase.from('profiles').select('id,name,email,career_id,rating_average,avatar_path,avatar_url,careers(code,name)').eq('id', session.user.id).maybeSingle(),
+      supabase.rpc('is_admin'),
+      profileRatingCount(session.user.id)
+    ]);
+    if (state.session?.user.id !== session.user.id) return;
+    state.profile = profile && { ...profile, ratingCount };
+    state.isAdmin = !roleError && admin === true;
+    if (roleError) toast('No se pudo comprobar el rol de la cuenta. Revisa el permiso de is_admin en Supabase.', 'error');
+    await loadFavorites();
+  } else {
+    state.profile = null;
+    state.isAdmin = false;
+  }
+  const sessionButton = $('#session-button'); const signedIn = Boolean(state.session); sessionButton.innerHTML = signedIn ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="M14 8l4 4-4 4"/><path d="M7 12h11"/></svg>' : '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/><path d="M10 8l-4 4 4 4"/><path d="M17 12H6"/></svg>'; sessionButton.setAttribute('aria-label', signedIn ? 'Cerrar sesión' : 'Abrir inicio de sesión'); const navAvatar = $('#nav-profile-icon'); if (navAvatar) navAvatar.innerHTML = state.profile?.avatar_url ? `<img src="${escapeHtml(state.profile.avatar_url)}" alt="" />` : '<svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 22c.8-4.1 3.4-6 8-6s7.2 1.9 8 6"/></svg>'; syncChatsRealtime(location.hash === '#chats'); syncPublicationsRealtime(); renderProfile(); }
 
 function syncProfileTabsHints() {
   const scroller = $('#profile-tabs-scroller');
@@ -1139,5 +1173,5 @@ async function rejectLoanOffer(offerId) {
 async function viewReceivedLoanOffers(loanId) { const loan = await loadLoanDetail(loanId); if (!loan) return; const offers = loan.loan_offers || []; $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="received-offers-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button><h2 id="received-offers-title">Propuestas recibidas</h2>${offers.length ? offers.map(offer => `<article class="list-card"><div><h3>${escapeHtml(loan.offerPeople.get(offer.lender_id)?.name || 'Estudiante ITESA')}</h3><p>${escapeHtml(offer.note || 'Sin mensaje adicional')}</p></div>${offer.status === 'PENDING' && loan.status === 'OPEN' ? `<button class="button compact" data-select-loan-offer="${offer.id}">Seleccionar</button>` : `<span class="badge pending">${escapeHtml(offer.status)}</span>`}</article>`).join('') : '<p>Aún no hay propuestas para esta solicitud.</p>'}</section></div>`; }
 document.addEventListener('click', async event => { const offer = event.target.closest('[data-action="offer-loan-direct"]'); if (offer) { event.preventDefault(); event.stopImmediatePropagation(); await openLoanDetail(offer.dataset.loanId); return openLoanOfferForm(); } const view = event.target.closest('[data-action="view-my-loan-offers"]'); if (view) { event.preventDefault(); event.stopImmediatePropagation(); return viewReceivedLoanOffers(view.dataset.loanId); } }, true);
 
-async function init() { bindEvents(); bindLoanContacts(); syncFloatingFields(); window.addEventListener('beforeunload', stopChatsRealtime); await loadCareers(); await refreshSession(); registerCurrentServiceWorker().catch(error => console.error('No se pudo actualizar la aplicación instalada:', error)); if (isConfigured) { supabase.auth.onAuthStateChange(()=>{ setTimeout(refreshSession, 0); }); } else toast('Modo preparación: añade la URL y anon key de Supabase para activar las funciones.', ''); setView(location.hash.replace('#','') || 'home'); }
+async function init() { bindEvents(); bindLoanContacts(); syncFloatingFields(); window.addEventListener('beforeunload', stopChatsRealtime); await loadCareers(); await refreshSession(); registerCurrentServiceWorker().catch(error => console.error('No se pudo actualizar la aplicación instalada:', error)); if (isConfigured) { supabase.auth.onAuthStateChange(()=>{ setTimeout(refreshSession, 0); }); } else toast('Modo preparación: añade la URL y anon key de Supabase para activar las funciones.', ''); openSessionView(); }
 init().catch(error => { console.error('No fue posible iniciar ITEStore:', error); const target = $('#feed') || $('#profile-content'); if (target) target.innerHTML = empty('No se pudo iniciar la aplicación. Recarga desde http://localhost:8000 después de aplicar las migraciones.', '⚠'); });

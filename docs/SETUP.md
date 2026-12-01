@@ -96,6 +96,8 @@ Aplica `supabase/migrations/20261129_hide_direct_chats.sql` para que cada partic
 
 ## Probar el panel administrativo
 
+Aplica `supabase/migrations/20261201_admin_role_lookup.sql` para habilitar la consulta del rol de la sesión. Al iniciar sesión con el rol ADMIN o abrir la aplicación desde Inicio con esa sesión guardada, ITEStore muestra el panel administrativo.
+
 En el SQL Editor del proyecto, consulta las cuentas administradoras existentes:
 
 ```sql
