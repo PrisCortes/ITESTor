@@ -259,6 +259,7 @@ function renderProfile() {
   const displayName = profile.name || state.session.user.email.split('@')[0];
   const rating = Math.round(Number(profile.rating_average || 0));
   const stars = '★'.repeat(rating) + '☆'.repeat(5 - rating);
+  const ratingMarkup = state.isAdmin ? '' : `<p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span><small class="rating-count">${profile.ratingCount || ''}</small></p>`;
   const avatarSrc = state.pendingAvatarPreview || profile.avatar_url;
   const avatarNode = state.pendingAvatarFile
     ? '<canvas class="avatar" id="profile-avatar-preview" width="512" height="512" aria-label="Encuadre de la foto"></canvas>'
@@ -278,7 +279,7 @@ function renderProfile() {
         <div class="profile-info">
           <input id="profile-name" class="profile-name-input" name="name" maxlength="120" required aria-label="Nombre de usuario" value="${escapeHtml(displayName)}" />
           <p class="profile-email-text">${escapeHtml(profile.email || state.session.user.email)}</p>
-          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span><small class="rating-count">${profile.ratingCount || ''}</small></p>
+          ${ratingMarkup}
         </div>
         <div class="profile-card-actions">
           <button class="button" type="submit">Guardar</button>
@@ -290,7 +291,7 @@ function renderProfile() {
         <div class="profile-info">
           <h2 class="profile-display-name">${escapeHtml(displayName)}</h2>
           <p class="profile-email-text">${escapeHtml(profile.email || state.session.user.email)}</p>
-          <p class="profile-stars">${stars} <span class="sr-only">${Number(profile.rating_average || 0).toFixed(1)} de 5</span><small class="rating-count">${profile.ratingCount || ''}</small></p>
+          ${ratingMarkup}
         </div>
         <div class="profile-card-actions">
           <button class="button" type="button" data-action="edit-profile">Editar</button>
@@ -316,7 +317,6 @@ function renderProfile() {
     <div id="profile-tab-content" class="card-grid"></div>`}
     <div class="profile-actions">
       <button class="button" type="button" data-action="enable-notifications">Activar notificaciones</button>
-      ${state.isAdmin ? '<a class="button secondary" href="#admin">Administración</a>' : ''}
       ${state.isAdmin ? '' : '<button class="button secondary" type="button" data-action="blocked-users">Usuarios bloqueados</button>'}
       <button class="button secondary" type="button" data-action="logout">Cerrar sesión</button>
     </div>`;
@@ -488,7 +488,7 @@ function openReportDialog(type, id) {
   syncFloatingFields($('#modal-root'));
 }
 async function submitReport(form) { const reason = new FormData(form).get('reason').trim(); if (reason.length < 2) return toast('Indica un motivo válido.', 'error'); const type = form.dataset.reportType; const payload = type === 'publication' ? { publication_id:form.dataset.reportId, reporter_id:state.session.user.id, reason } : { reported_user_id:form.dataset.reportId, reporter_id:state.session.user.id, reason }; const { error } = await supabase.from(type === 'publication' ? 'publication_reports' : 'user_reports').insert(payload); if (error) return toast(error.code === '23505' ? 'Ya enviaste un reporte para este elemento.' : error.message, 'error'); toast('Reporte enviado para revisión.', 'success'); closeModal(); }
-async function openPublicProfile(userId) { if (!requireConfig() || userId === state.session?.user.id) return location.hash = '#profile'; if (!requireAuth()) return; const [{ data:profiles, error }, ratingCount] = await Promise.all([supabase.rpc('get_public_profile', { p_profile_id:userId }), profileRatingCount(userId)]); const profile = profiles?.[0]; if (error || !profile) return toast('Este perfil no está disponible.', 'error'); const { data:publications } = await supabase.from('publications').select('id,owner_id,title,description,condition,price,stock,operation_type,status,created_at,careers(code),publication_images(public_url,position)').eq('owner_id',userId).eq('status','AVAILABLE').order('created_at',{ascending:false}); const stars = '★'.repeat(Math.round(Number(profile.rating_average || 0))) + '☆'.repeat(5 - Math.round(Number(profile.rating_average || 0))); $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal public-profile" role="dialog" aria-modal="true" aria-labelledby="public-profile-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button>${avatarMarkup(profile)}<h2 id="public-profile-title">${escapeHtml(profile.name)}</h2><p class="muted">${escapeHtml(profile.email)}</p><p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5<small class="rating-count">${ratingCount}</small></p>${state.isAdmin ? '' : `<div class="profile-actions"><button class="button" data-action="chat-with-user" data-user-id="${profile.id}">Chatear</button><button class="button secondary" data-action="block-user" data-user-id="${profile.id}">Bloquear</button><button class="button secondary" data-action="report-user" data-user-id="${profile.id}">Reportar</button></div>`}<h3>Publicaciones</h3><div class="card-grid">${renderCards(await enrichPublications(publications || []))}</div></section></div>`; }
+async function openPublicProfile(userId) { if (!requireConfig() || userId === state.session?.user.id) return location.hash = '#profile'; if (!requireAuth()) return; const [{ data:profiles, error }, ratingCount] = await Promise.all([supabase.rpc('get_public_profile', { p_profile_id:userId }), profileRatingCount(userId)]); const profile = profiles?.[0]; if (error || !profile) return toast('Este perfil no está disponible.', 'error'); const { data:publications } = await supabase.from('publications').select('id,owner_id,title,description,condition,price,stock,operation_type,status,created_at,careers(code),publication_images(public_url,position)').eq('owner_id',userId).eq('status','AVAILABLE').order('created_at',{ascending:false}); const stars = '★'.repeat(Math.round(Number(profile.rating_average || 0))) + '☆'.repeat(5 - Math.round(Number(profile.rating_average || 0))); $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal public-profile" role="dialog" aria-modal="true" aria-labelledby="public-profile-title"><button class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button>${avatarMarkup(profile)}<h2 id="public-profile-title">${escapeHtml(profile.name)}</h2><p class="muted">${escapeHtml(profile.email)}</p><p>${stars} ${Number(profile.rating_average || 0).toFixed(1)} / 5<small class="rating-count">${ratingCount}</small></p>${state.isAdmin ? `<div class="profile-actions"><button type="button" class="button" data-moderate="warn_profile" data-target="${profile.id}">Advertencia</button><button type="button" class="button secondary" data-moderate="delete_profile" data-target="${profile.id}">Eliminar usuario</button></div>` : `<div class="profile-actions"><button class="button" data-action="chat-with-user" data-user-id="${profile.id}">Chatear</button><button class="button secondary" data-action="block-user" data-user-id="${profile.id}">Bloquear</button><button class="button secondary" data-action="report-user" data-user-id="${profile.id}">Reportar</button></div>`}<h3>Publicaciones</h3><div class="card-grid">${renderCards(await enrichPublications(publications || []))}</div></section></div>`; }
 async function chatWithUser(userId) { if (!requireAuth()) return; const me = state.session.user.id; const button = document.activeElement?.matches?.('[data-action="chat-with-user"]') ? document.activeElement : null; if (button) { button.disabled = true; button.textContent = 'Abriendo…'; } const pair = `and(participant_a.eq.${me},participant_b.eq.${userId}),and(participant_a.eq.${userId},participant_b.eq.${me})`; const { data, error } = await supabase.from('chats').select('id').is('admin_sender_id',null).or(pair).order('updated_at', { ascending:false }).limit(1); if (error) { if (button) { button.disabled = false; button.textContent = 'Chatear'; } return toast(error.message, 'error'); } let chat = data?.[0]; if (!chat) { const { data:created, error:creationError } = await supabase.from('chats').insert({ participant_a:me, participant_b:userId }).select('id').single(); if (creationError) { if (button) { button.disabled = false; button.textContent = 'Chatear'; } return toast(creationError.message, 'error'); } chat = created; } closeModal(); location.href = chatUrl(chat.id); }
 async function openBlockedUsers() {
   if (!requireAuth()) return;
@@ -523,16 +523,26 @@ async function renderAdmin() {
   if (statsTab) query = supabase.rpc('admin_statistics');
   else if (pub) query = supabase.rpc('admin_publication_reports');
   else query = supabase.from('user_reports').select('id,reason,created_at,reported_user_id').eq('status','OPEN').order('created_at',{ascending:false});
-  const { data, error } = await query;
+  let { data, error } = await query;
+  if (pub && ['PGRST202','42883'].includes(error?.code)) {
+    const reports = await supabase.from('publication_reports')
+      .select('id,reason,created_at,publications(title,publication_images(public_url,position))')
+      .eq('status','OPEN').order('created_at',{ascending:false});
+    error = reports.error;
+    data = reports.data?.map(row => {
+      const listing = asOne(row.publications);
+      const images = listing?.publication_images || [];
+      return { ...row, title: listing?.title, image_url: images.slice().sort((a,b)=>a.position-b.position)[0]?.public_url };
+    });
+  }
   if (version !== adminLoad || !state.isAdmin) return;
-  if (error || !data) { result.textContent = 'No se pudo cargar esta sección. Vuelve a seleccionarla para reintentar.'; return; }
+  if (error || !data) { console.error('Consulta administrativa', section, error?.code, error?.message); result.textContent = 'No se pudo cargar esta sección. Vuelve a seleccionarla para reintentar.'; return; }
   if (section === 'overview') {
     const metrics = [['total_users','Usuarios'],['loans_completed','Préstamos finalizados'],['loans_overdue','Préstamos sin devolución'],['total_publications','Publicaciones'],['expired_requests_without_offer','Solicitudes vencidas']];
     result.innerHTML = `<div class="stats-grid">${metrics.map(([key,label])=>`<article><strong>${Number(data[key] || 0)}</strong><span>${label}</span></article>`).join('')}</div>`;
   } else if (section === 'sales') {
     const months = data.sales_completed_by_month || [];
-    const max = Math.max(1,...months.map(m=>Number(m.count)));
-    result.innerHTML = months.length ? `<div class="admin-months">${months.map(m=>`<article><span>${escapeHtml(m.month)}</span><progress aria-label="Ventas finalizadas" value="${Number(m.count)}" max="${max}"></progress><strong>${Number(m.count)}</strong></article>`).join('')}</div>` : empty('Aún no hay ventas finalizadas.');
+    result.innerHTML = months.length ? `<div class="stats-grid admin-months">${months.map(m=>`<article><strong>${Number(m.count)}</strong><span>${escapeHtml(m.month)}</span></article>`).join('')}</div>` : empty('Aún no hay ventas finalizadas.');
   } else {
     if (!data.length) { result.innerHTML = empty('No hay reportes pendientes.'); return; }
     const names = new Map();
@@ -559,8 +569,9 @@ async function moderate(action, id, button) {
     delete_user:'Motivo de la baja. Se retirarán sus publicaciones y se eliminará la cuenta cuando terminen sus operaciones activas.'
   };
   let reason = null;
-  if (prompts[action]) {
-    reason = prompt(prompts[action] + ' (se enviará por mensaje):');
+  const reasonPrompt = prompts[{ warn_profile: 'warn_user', delete_profile: 'delete_user' }[action] || action];
+  if (reasonPrompt) {
+    reason = prompt(reasonPrompt + ' (se enviará por mensaje):');
     if (reason === null) return;
     reason = reason.trim();
     if (reason.length < 2 || reason.length > 1000) return toast('Escribe un motivo de 2 a 1000 caracteres.', 'error');
@@ -622,7 +633,7 @@ async function createTransactionRequest(event, product) {
   location.hash = '#chats';
 }
 
-const chatSelect = 'id,admin_sender_id,transaction_request_id,loan_request_id,participant_a,participant_b,created_at,updated_at,transaction_requests(id,status,updated_at,publications(title),transactions(id,status,completed_at,cancelled_at,updated_at,meeting_at,payment_method,meeting_points(name))),loan_requests(id,title,status,updated_at,loans(id,status,closed_at,updated_at,meeting_point_id,meeting_at,return_meeting_point_id,return_meeting_at,delivery_point:meeting_points!loans_meeting_point_id_fkey(name),return_point:meeting_points!loans_return_meeting_point_id_fkey(name)))';
+const chatSelect = '*,transaction_requests(id,status,updated_at,publications(title),transactions(id,status,completed_at,cancelled_at,updated_at,meeting_at,payment_method,meeting_points(name))),loan_requests(id,title,status,updated_at,loans(id,status,closed_at,updated_at,meeting_point_id,meeting_at,return_meeting_point_id,return_meeting_at,delivery_point:meeting_points!loans_meeting_point_id_fkey(name),return_point:meeting_points!loans_return_meeting_point_id_fkey(name)))';
 const asOne = value => Array.isArray(value) ? value[0] : value;
 const chatPreview = value => value && value.length > 52 ? `${value.slice(0, 51)}…` : value;
 const chatListStamp = value => { const date = new Date(value); const today = new Date(); const sameDay = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate(); return sameDay ? date.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase() : date.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric' }); };
@@ -716,8 +727,8 @@ async function loadChats() {
   state.chatsLoading = true;
   try {
     const userId = state.session.user.id;
-    const { data: chats, error } = await supabase.from('chats').select(chatSelect).or(`participant_a.eq.${userId},participant_b.eq.${userId}`);
-    if (error) { root.innerHTML = empty('No fue posible cargar los chats.', '⚠'); return; }
+    const { data: chats, error } = await supabase.from('chats').select(state.isAdmin ? '*' : chatSelect).or(`participant_a.eq.${userId},participant_b.eq.${userId}`);
+    if (error) { console.error('Consulta de chats', error.code, error.message); root.innerHTML = empty('No fue posible cargar los chats.', '⚠'); return; }
     const chatIds = (chats || []).map(chat => chat.id);
 
     const [{ data: messages }, { data: hidden }, { data: ratings }] = await Promise.all([
@@ -785,7 +796,7 @@ async function loadChats() {
           </div>
         </div>
       </article>`;
-    }).join('') : empty('Aún no tienes chats visibles. Se crea uno al solicitar una compra, intercambio o préstamo.', '◌');
+    }).join('') : state.isAdmin ? empty('Aún no tienes conversaciones administrativas.', '◌') : empty('Aún no tienes chats visibles. Se crea uno al solicitar una compra, intercambio o préstamo.', '◌');
   } finally {
     state.chatsLoading = false;
     if (state.chatsRefreshQueued) {

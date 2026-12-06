@@ -723,7 +723,7 @@ async function load(keepChannel = false) {
   }
   userId = session.user.id;
 
-  const query = 'id,admin_sender_id,participant_a,participant_b,transaction_requests(id,buyer_id,seller_id,kind,note,status,publications(title),transactions(id,status,meeting_at,payment_method,delivered_at,received_at,meeting_points(name))),loan_requests(id,title,requester_id,status,loan_offers(id,lender_id,note,status),loans(id,requester_id,lender_id,status,meeting_at,expected_return_at,lender_delivered_at,requester_received_at,requester_returned_at,lender_received_at,closed_at,return_meeting_at,delivery_point:meeting_points!loans_meeting_point_id_fkey(name),return_point:meeting_points!loans_return_meeting_point_id_fkey(name)))';
+  const query = '*,transaction_requests(id,buyer_id,seller_id,kind,note,status,publications(title),transactions(id,status,meeting_at,payment_method,delivered_at,received_at,meeting_points(name))),loan_requests(id,title,requester_id,status,loan_offers(id,lender_id,note,status),loans(id,requester_id,lender_id,status,meeting_at,expected_return_at,lender_delivered_at,requester_received_at,requester_returned_at,lender_received_at,closed_at,return_meeting_at,delivery_point:meeting_points!loans_meeting_point_id_fkey(name),return_point:meeting_points!loans_return_meeting_point_id_fkey(name)))';
   const { data: chat, error } = await supabase.from('chats').select(query).eq('id', id).single();
 
   if (error || ![chat?.participant_a, chat?.participant_b].includes(userId)) {
