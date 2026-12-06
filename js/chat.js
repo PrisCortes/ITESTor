@@ -732,9 +732,10 @@ async function load(keepChannel = false) {
   }
 
   moderationSender = chat.admin_sender_id;
-  $('#message-form').hidden = Boolean(moderationSender);
+  const readOnly = Boolean(moderationSender && moderationSender !== userId);
+  $('#message-form').hidden = readOnly;
   $('#chat-profile-button').disabled = Boolean(moderationSender);
-  $('#moderation-chat-info').hidden = !moderationSender;
+  $('#moderation-chat-info').hidden = !readOnly;
   request = one(chat.transaction_requests);
   loanRequest = one(chat.loan_requests);
   transaction = one(request?.transactions);
@@ -792,7 +793,7 @@ $('#message-input').addEventListener('input', event => {
 
 $('#message-form').addEventListener('submit', async event => {
   event.preventDefault();
-  if (moderationSender || event.currentTarget.hidden) return;
+  if (event.currentTarget.hidden || (moderationSender && moderationSender !== userId)) return;
   const input = $('#message-input');
   const content = input.value.trim();
   if (!content) return;

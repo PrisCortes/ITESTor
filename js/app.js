@@ -937,9 +937,10 @@ async function loadSearch(query, filters = {}) {
   if (filters.minPrice) products = products.gte('price', filters.minPrice);
   if (filters.maxPrice) products = products.lte('price', filters.maxPrice);
   const peopleTask = term && state.session ? supabase.rpc('search_public_profiles', { p_query:term }) : Promise.resolve({ data:[] });
-  const [{ data, error }, { data:people, error:peopleError }] = await Promise.all([products, peopleTask]);
+  const [{ data, error }, { data:matches, error:peopleError }] = await Promise.all([products, peopleTask]);
   if (version !== searchVersion) return;
   if (error) return target.innerHTML = empty('No se pudo realizar la búsqueda.', '⚠');
+  const people = (matches || []).filter(person => person.email?.trim().toLowerCase() !== 'administracion@itesa.edu.mx');
   const userRows = !peopleError && people?.length ? `<section class="search-users"><h2>Usuarios</h2>${people.map(person => `<button class="user-result" data-action="open-public-profile" data-user-id="${person.id}">${avatarMarkup(person)}<span><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(person.email)}</small></span></button>`).join('')}</section>` : '';
   const cards = renderCards(await enrichPublications(data || []));
   if (version !== searchVersion) return;
