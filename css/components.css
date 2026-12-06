@@ -1481,3 +1481,15 @@ small {
 .rating-count { display: block; margin-top: .15rem; font-size: .78rem; font-weight: 400; letter-spacing: normal; color: var(--ink-soft); }
 #pub-price:disabled { background-color: #e4e2dc; color: #575b5c; opacity: 1; caret-color: transparent; cursor: not-allowed; }
 .floating-field:has(#pub-price:disabled) { background-color: #e4e2dc; }
+.admin-session [data-view="loans"] .heading-actions,
+.admin-session [data-view="publish"],
+#message-form[hidden], .moderation-chat-info[hidden] { display: none; }
+.moderation-chat-info { margin: 0; padding: .9rem; text-align: center; background: var(--surface); color: var(--ink-soft); }
+.admin-tabs { margin-bottom: 1rem; max-width: 100%; overflow-x: auto; }
+.admin-results .stats-grid strong { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.05; }
+.admin-results .admin-months { display: grid; gap: .65rem; }
+.admin-months article { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 1rem; background: var(--surface); border: 1px solid var(--line); padding: .85rem 1rem; border-radius: var(--radius-sm); }
+.admin-months progress { width: 100%; accent-color: var(--orange); }
+.admin-report { margin-bottom: .75rem; overflow-wrap: anywhere; }
+.admin-report .report-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: var(--radius-sm); }
+.admin-report .heading-actions { flex-wrap: wrap; }

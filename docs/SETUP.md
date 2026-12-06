@@ -3,7 +3,7 @@
 ## 1. Crear el proyecto
 
 1. Entra a [Supabase](https://supabase.com/dashboard), crea un proyecto y espera a que esté listo.
-2. En **Authentication > Providers**, activa **Email**. En **Authentication > Settings**, activa la confirmación de correo.
+2. En **Authentication > Sign In / Providers**, activa **Email**, desactiva **Confirm email** y guarda. Así Supabase inicia la sesión al registrar una cuenta sin depender del envío de correo. El registro exige una dirección institucional, pero este modo no verifica la titularidad del buzón.
 3. En **Authentication > URL Configuration**, agrega la dirección donde servirás ITEStore (por ejemplo, `http://localhost:8000`) a las Redirect URLs.
 
 ## 2. Crear la base de datos
@@ -72,23 +72,23 @@ Abre `http://localhost:8000`. No abras el HTML con doble clic: los módulos Java
 
 ## 5. Crear dos usuarios de prueba
 
-La forma recomendada es registrar dos cuentas desde la pantalla **Registro** de ITEStore, con dos direcciones institucionales reales que puedan confirmar el correo. Escoge una carrera para cada una y confirma ambos correos.
+Registra dos cuentas desde **Registro** con direcciones institucionales y selecciona una carrera para cada una. Comprueba que cada registro abra la sesión de inmediato y que, después de cerrarla, puedas volver a entrar con la misma contraseña.
 
 Para pruebas supervisadas, un administrador de Supabase puede crearlos desde **Authentication > Users > Add user**, indicando correo/contraseña y confirmando el usuario. Tras crear cada usuario, completa su perfil si el trigger no recibió `name` y `career_id`; se recomienda el registro de la app porque envía ambos datos.
 
 ## Errores comunes
 
 - **“Configura Supabase”**: faltan URL o anon key en `js/config.js`.
-- **No llega el correo**: revisa Email provider, Confirm email y la bandeja/carpeta de spam de la cuenta institucional.
+- **El registro pide revisar el correo**: comprueba que guardaste **Confirm email** desactivado en el mismo proyecto que usa el despliegue. Para cuentas anteriores que sigan pendientes, verifica su identidad y confirma cada UUID desde un entorno administrativo mediante `auth.admin.updateUserById(uuid, { email_confirm: true })`.
 - **“new row violates row-level security”**: confirma que ejecutaste `policies.sql` y que el usuario inició sesión.
 - **No llegan mensajes en vivo**: habilita `messages` en Replication/Realtime y recarga ambos clientes.
 - **No sube una imagen**: revisa que sea JPG/PNG menor a 5 MB, máximo cuatro, y que ejecutaste `storage.sql`.
 - **No aparecen carreras**: ejecuta `seed.sql` después del esquema.
-## Confirmación de correo en producción
+## Redirecciones de correo en producción
 
 En Supabase, abre **Authentication → URL Configuration**. Guarda la dirección HTTPS de la raíz del despliegue de ITEStore en **Site URL** y agrega esa misma dirección con la barra final a **Redirect URLs**. El registro desde producción solicita esa ruta y el registro local utiliza la Site URL del proyecto.
 
-Si personalizaste el correo **Confirm signup**, el enlace debe usar `{{ .ConfirmationURL }}` para conservar la verificación del token. Después de guardar la configuración, prueba con un correo de confirmación nuevo desde el teléfono.
+Con **Confirm email** desactivado, el alta no requiere abrir un enlace. La recuperación de contraseña sigue dependiendo del correo.
 
 Para mostrar el número de personas que calificaron cada perfil y conservar el título de los artículos vendidos en sus conversaciones, aplica `supabase/migrations/20261129_profile_counts_and_chat_titles.sql` después de las migraciones de perfiles y bloqueos.
 
@@ -116,3 +116,11 @@ on conflict (user_id) do nothing;
 ```
 
 Inicia sesión con esa cuenta en ITEStore, o recarga si ya tienes la sesión abierta. Abre **Perfil → Administración** para consultar estadísticas y reportes.
+
+### Moderación del mercado
+
+Aplica `supabase/migrations/20261201_market_moderation.sql` después de las migraciones anteriores y antes de publicar el frontend. La cuenta institucional `administracion@itesa.edu.mx` debe estar confirmada y tener el rol `ADMIN`. El acceso depende del rol asignado en Supabase.
+
+El acceso central del menú abre las estadísticas, las ventas mensuales y las dos bandejas de reportes. Un retiro, advertencia o baja guarda el motivo como mensaje de administración en Chats. Descartar un reporte lo quita de la bandeja de pendientes. Los nuevos bloqueos son independientes de los reportes.
+
+Al solicitar una baja, las publicaciones salen del catálogo y se cierran las solicitudes sin aceptar. La cuenta puede terminar las operaciones que ya había aceptado. Cuando termina la última, se elimina su identidad de acceso y se anonimiza el perfil histórico para conservar los comprobantes y las conversaciones de las contrapartes. Una baja inmediata registra el mensaje antes de cerrar el acceso.

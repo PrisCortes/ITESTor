@@ -31,6 +31,7 @@ const $$ = selector => [...document.querySelectorAll(selector)];
 const id = new URLSearchParams(location.search).get('id');
 
 let userId = null;
+let moderationSender = null;
 let otherUser = null;
 let channel = null;
 let request = null;
@@ -670,6 +671,7 @@ function startFallbackRefresh() {
 }
 
 async function openOtherUserProfile() {
+  if (moderationSender) return;
   if (!otherUser?.id) return;
   const [{ data: profiles, error }, { data: publications }, { data: summary }, ratingCount] = await Promise.all([
     supabase.rpc('get_public_profile', { p_profile_id: otherUser.id }),
@@ -721,7 +723,7 @@ async function load(keepChannel = false) {
   }
   userId = session.user.id;
 
-  const query = 'id,participant_a,participant_b,transaction_requests(id,buyer_id,seller_id,kind,note,status,publications(title),transactions(id,status,meeting_at,payment_method,delivered_at,received_at,meeting_points(name))),loan_requests(id,title,requester_id,status,loan_offers(id,lender_id,note,status),loans(id,requester_id,lender_id,status,meeting_at,expected_return_at,lender_delivered_at,requester_received_at,requester_returned_at,lender_received_at,closed_at,return_meeting_at,delivery_point:meeting_points!loans_meeting_point_id_fkey(name),return_point:meeting_points!loans_return_meeting_point_id_fkey(name)))';
+  const query = 'id,admin_sender_id,participant_a,participant_b,transaction_requests(id,buyer_id,seller_id,kind,note,status,publications(title),transactions(id,status,meeting_at,payment_method,delivered_at,received_at,meeting_points(name))),loan_requests(id,title,requester_id,status,loan_offers(id,lender_id,note,status),loans(id,requester_id,lender_id,status,meeting_at,expected_return_at,lender_delivered_at,requester_received_at,requester_returned_at,lender_received_at,closed_at,return_meeting_at,delivery_point:meeting_points!loans_meeting_point_id_fkey(name),return_point:meeting_points!loans_return_meeting_point_id_fkey(name)))';
   const { data: chat, error } = await supabase.from('chats').select(query).eq('id', id).single();
 
   if (error || ![chat?.participant_a, chat?.participant_b].includes(userId)) {
@@ -729,6 +731,10 @@ async function load(keepChannel = false) {
     return;
   }
 
+  moderationSender = chat.admin_sender_id;
+  $('#message-form').hidden = Boolean(moderationSender);
+  $('#chat-profile-button').disabled = Boolean(moderationSender);
+  $('#moderation-chat-info').hidden = !moderationSender;
   request = one(chat.transaction_requests);
   loanRequest = one(chat.loan_requests);
   transaction = one(request?.transactions);
@@ -746,6 +752,7 @@ async function load(keepChannel = false) {
     ]) : Promise.resolve();
   const { data: profileSummary } = await profilePromise;
   otherUser = profileSummary || { id: otherId, name: 'Usuario' };
+  if (otherId === moderationSender) otherUser = { ...otherUser, name:'administracion' };
 
   $('#chat-user-name').textContent = otherUser.name || 'Nombre del usuario';
   const finished = ['COMPLETED','CANCELLED'].includes(transaction?.status) || ['REJECTED','COMPLETED','CANCELLED'].includes(request?.status)
@@ -785,6 +792,7 @@ $('#message-input').addEventListener('input', event => {
 
 $('#message-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if (moderationSender || event.currentTarget.hidden) return;
   const input = $('#message-input');
   const content = input.value.trim();
   if (!content) return;
