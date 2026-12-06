@@ -115,11 +115,13 @@ values ('UUID_DE_TU_CUENTA', 'ADMIN')
 on conflict (user_id) do nothing;
 ```
 
-Inicia sesión con esa cuenta en ITEStore, o recarga si ya tienes la sesión abierta. Abre **Perfil → Administración** para consultar estadísticas y reportes.
+Inicia sesión con esa cuenta en ITEStore y abre **Administración** desde el botón central del menú para consultar estadísticas y reportes.
 
 ### Moderación del mercado
 
-Aplica `supabase/migrations/20261201_market_moderation.sql` después de las migraciones anteriores y antes de publicar el frontend. La cuenta institucional `administracion@itesa.edu.mx` debe estar confirmada y tener el rol `ADMIN`. El acceso depende del rol asignado en Supabase.
+Después de las migraciones de noviembre, aplica en orden `20261201_market_moderation.sql`, `20261206_admin_profile_and_reads.sql` y `20261206_moderation_conversations.sql` desde `supabase/migrations`. La cuenta institucional `administracion@itesa.edu.mx` debe estar confirmada y tener el rol `ADMIN`.
+
+Si al enviar una advertencia aparece «Could not find the function public.admin_moderate … in the schema cache», ejecuta [la reparación de moderación y chats](../supabase/repairs/moderacion_y_chats.sql) en el SQL Editor del mismo proyecto que usa el sitio. El archivo reúne las tres migraciones de diciembre, comprueba la firma y el permiso de ejecución de la función y solicita la recarga del esquema de la API. Cuando termine, vuelve a enviar la advertencia desde ITEStore.
 
 El acceso central del menú abre las estadísticas, las ventas mensuales y las dos bandejas de reportes. Un retiro, advertencia o baja guarda el motivo como mensaje de administración en Chats. Descartar un reporte lo quita de la bandeja de pendientes. Los nuevos bloqueos son independientes de los reportes.
 

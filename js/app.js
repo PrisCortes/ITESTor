@@ -780,7 +780,7 @@ async function loadChats() {
       const direct = !chat.transaction_request_id && !chat.loan_request_id;
       const deleteButton = finished || direct ? `<button type="button" class="chat-delete-btn chat-delete-bottom" data-action="hide-chat" data-chat-id="${chat.id}" aria-label="Eliminar conversación" title="Eliminar conversación"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2 2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>` : '';
 
-      return `<article class="chat-row ${isUnread ? 'unread' : ''}" data-chat-id="${chat.id}" role="link" tabindex="0">
+      return `<article class="chat-row ${direct ? 'chat-row-direct' : ''} ${isUnread ? 'unread' : ''}" data-chat-id="${chat.id}" role="link" tabindex="0">
         <div class="chat-row-avatar">${avatarMarkup(other, userName)}</div>
         <div class="chat-row-body">
           <div class="chat-row-top">
@@ -789,7 +789,7 @@ async function loadChats() {
           </div>
           <p class="chat-row-preview">${escapeHtml(previewText)}</p>
           <div class="chat-row-bottom">
-            ${productTitle ? `<span class="chat-product-title">${escapeHtml(productTitle)}</span>` : ''}
+            ${!direct && productTitle ? `<span class="chat-product-title">${escapeHtml(productTitle)}</span>` : ''}
             ${statusIcon}
             <time class="chat-row-time">${escapeHtml(timeText)}</time>
             ${deleteButton}

@@ -1476,7 +1476,24 @@ small {
 }
 
 .filter-trigger.loans-entry { background: var(--orange); border-color: var(--orange); color: var(--white); }
-.chat-product-title { margin: 0; color: var(--ink-soft); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-product-title {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: left;
+  color: #285a82;
+  font-size: .75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-row-direct {
+  padding-block: .35rem;
+}
+
+.chat-row-direct .chat-row-body {
+  row-gap: .1rem;
+}
 
 .rating-count { display: block; margin-top: .15rem; font-size: .78rem; font-weight: 400; letter-spacing: normal; color: var(--ink-soft); }
 #pub-price:disabled { background-color: #e4e2dc; color: #575b5c; opacity: 1; caret-color: transparent; cursor: not-allowed; }
